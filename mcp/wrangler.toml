@@ -18,9 +18,10 @@ id = "2ea8dddb44964846a6b6cb3746857f40"
 
 [vars]
 # Firebase projects whose Google ID tokens are accepted (audience must equal the project id)
-ALLOWED_PROJECTS = "ionity-taxpilot,scope-ionity,ionity-seopilot"
+ALLOWED_PROJECTS = "ionity-taxpilot,scope-ionity,ionity-seopilot,sky-aios-ionity"
 # Existing hosted MCPs that this hub federates
 SEO_MCP_URL = "https://seo.ionity.co.za/api/mcp"
 SCOPE_MCP_URL = "https://scope.ionity.co.za/mcp"
+SKY_MCP_URL = "https://sky.ionity.co.za/mcp"
 PDFPILOT_URL = "https://pdf.ionity.co.za"
 # Set with: npx wrangler secret put MCP_ADMIN_TOKEN   (for /admin/keys)
