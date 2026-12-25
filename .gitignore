@@ -4,3 +4,5 @@ _refs/
 .env
 .DS_Store
 functions/node_modules/
+
+.firebase/
