@@ -23,5 +23,6 @@ ALLOWED_PROJECTS = "ionity-taxpilot,scope-ionity,ionity-seopilot,sky-aios-ionity
 SEO_MCP_URL = "https://seo.ionity.co.za/api/mcp"
 SCOPE_MCP_URL = "https://scope.ionity.co.za/mcp"
 SKY_MCP_URL = "https://sky.ionity.co.za/mcp"
+TAXPILOT_MCP_URL = "https://africa-south1-ionity-taxpilot.cloudfunctions.net/mcp"
 PDFPILOT_URL = "https://pdf.ionity.co.za"
 # Set with: npx wrangler secret put MCP_ADMIN_TOKEN   (for /admin/keys)

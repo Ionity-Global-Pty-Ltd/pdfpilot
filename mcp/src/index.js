@@ -408,6 +408,8 @@ async function proxyMcp(request, env, upstream) {
   const headers = new Headers();
   const auth = request.headers.get('authorization');
   if (auth) headers.set('authorization', auth);
+  const xkey = request.headers.get('x-mcp-key');
+  if (xkey) headers.set('x-mcp-key', xkey);
   headers.set('content-type', request.headers.get('content-type') || 'application/json');
   headers.set('accept', request.headers.get('accept') || 'application/json, text/event-stream');
   const init = { method: request.method, headers };
@@ -459,20 +461,20 @@ function manifest(origin) {
   return {
     $schema: 'https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json',
     name: 'za.co.ionity/mcp-hub',
-    description: 'Ionity MCP Hub - one endpoint containing the Ionity tools for AI agents: PDFPilot (merge, split, extract/delete/rotate, compress, images to PDF, PDF to text, invoice, jobs) and federated SEOPilot, Scope, and Sky AIOS MCPs, for ai.ionity.co.za, scope.ionity.co.za, sky.ionity.co.za and mcp.ionity.co.za.',
+    description: 'Ionity MCP Hub - one endpoint containing the Ionity tools for AI agents: PDFPilot (merge, split, extract/delete/rotate, compress, images to PDF, PDF to text, invoice, jobs) and federated SEOPilot, Scope, Sky AIOS, and TaxPilot MCPs, for ai.ionity.co.za, scope.ionity.co.za, sky.ionity.co.za, taxpilot.co.za and mcp.ionity.co.za.',
     version: SERVER_INFO.version,
     websiteUrl: 'https://mcp.ionity.co.za/',
     vendor: { name: 'Ionity Global (Pty) Ltd', url: 'https://www.ionity.co.za/', email: 'ai@ionity.today', country: 'ZA' },
     transport: 'streamable-http',
     endpoint: `${origin}/pdfpilot/mcp`,
-    endpoints: { pdfpilot: `${origin}/pdfpilot/mcp`, seo: `${origin}/seo/mcp`, scope: `${origin}/scope/mcp`, sky: `${origin}/sky/mcp` },
+    endpoints: { pdfpilot: `${origin}/pdfpilot/mcp`, seo: `${origin}/seo/mcp`, scope: `${origin}/scope/mcp`, sky: `${origin}/sky/mcp`, taxpilot: `${origin}/taxpilot/mcp` },
     auth: {
       note: 'Google sign-in (Firebase ID token) as Authorization: Bearer <token> from projects ionity-taxpilot, scope-ionity, ionity-seopilot or sky-aios-ionity, or an MCP API key mpk_<id>_<secret>. initialize, ping, tools/list, pdfpilot_info, pdfpilot_sign_token_qr and pdfpilot_site_audit work without a token.',
       firebase: { allowedProjects: ['ionity-taxpilot', 'scope-ionity', 'ionity-seopilot', 'sky-aios-ionity'], jwks: 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com' },
       apiKeys: 'Authorization: Bearer mpk_<id>_<secret> (created by an admin via POST /admin/keys)',
     },
     tools: PDF_TOOLS.map((t) => ({ name: t.name, title: t.title, description: t.description })),
-    consumers: ['https://ai.ionity.co.za', 'https://scope.ionity.co.za', 'https://sky.ionity.co.za', 'https://mcp.ionity.co.za'],
+    consumers: ['https://ai.ionity.co.za', 'https://scope.ionity.co.za', 'https://sky.ionity.co.za', 'https://taxpilot.co.za', 'https://mcp.ionity.co.za'],
     resources: [{ name: 'llms_guide', uri: 'https://pdf.ionity.co.za/llms.txt', mimeType: 'text/plain' }, { name: 'llms_full', uri: 'https://pdf.ionity.co.za/llms-full.txt', mimeType: 'text/plain' }],
     updated: '2026-12-25',
   };
@@ -488,10 +490,10 @@ export default {
     if (method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
     try {
-      if (path === '/health' || path === '/api/health') return J({ ok: true, service: 'ionity-mcp', version: SERVER_INFO.version, time: new Date().toISOString(), endpoints: ['/pdfpilot/mcp', '/seo/mcp', '/scope/mcp', '/sky/mcp'] });
+      if (path === '/health' || path === '/api/health') return J({ ok: true, service: 'ionity-mcp', version: SERVER_INFO.version, time: new Date().toISOString(), endpoints: ['/pdfpilot/mcp', '/seo/mcp', '/scope/mcp', '/sky/mcp', '/taxpilot/mcp'] });
       if (path === '/' ) return J({
-        name: 'Ionity MCP Hub', version: SERVER_INFO.version, description: 'PDFPilot MCP + federated SEOPilot, Scope and Sky AIOS MCPs for ai.ionity.co.za, scope.ionity.co.za, sky.ionity.co.za and mcp.ionity.co.za',
-        endpoints: { pdfpilot: `${origin}/pdfpilot/mcp`, seo: `${origin}/seo/mcp`, scope: `${origin}/scope/mcp`, sky: `${origin}/sky/mcp`, manifest: `${origin}/.well-known/mcp.json`, health: `${origin}/health`, docs: `${origin}/` },
+        name: 'Ionity MCP Hub', version: SERVER_INFO.version, description: 'PDFPilot MCP + federated SEOPilot, Scope, Sky AIOS and TaxPilot MCPs for ai.ionity.co.za, scope.ionity.co.za, sky.ionity.co.za, taxpilot.co.za and mcp.ionity.co.za',
+        endpoints: { pdfpilot: `${origin}/pdfpilot/mcp`, seo: `${origin}/seo/mcp`, scope: `${origin}/scope/mcp`, sky: `${origin}/sky/mcp`, taxpilot: `${origin}/taxpilot/mcp`, manifest: `${origin}/.well-known/mcp.json`, health: `${origin}/health`, docs: `${origin}/` },
         tools: PDF_TOOLS.map((t) => t.name),
         auth: 'Authorization: Bearer <Firebase ID token | mpk_ API key>',
       });
@@ -499,6 +501,7 @@ export default {
       if (path === '/seo/mcp' || path === '/seomcp') return await proxyMcp(request, env, env.SEO_MCP_URL || 'https://seo.ionity.co.za/api/mcp');
       if (path === '/scope/mcp') return await proxyMcp(request, env, env.SCOPE_MCP_URL || 'https://scope.ionity.co.za/mcp');
       if (path === '/sky/mcp' || path === '/skymcp') return await proxyMcp(request, env, env.SKY_MCP_URL || 'https://sky.ionity.co.za/mcp');
+      if (path === '/taxpilot/mcp' || path === '/taxpilotmcp') return await proxyMcp(request, env, env.TAXPILOT_MCP_URL || 'https://africa-south1-ionity-taxpilot.cloudfunctions.net/mcp');
       if (path === '/.well-known/mcp.json') return J(manifest(origin));
       if (path === '/.well-known/agent-card.json') return J({
         name: 'Ionity MCP Hub', description: 'One MCP endpoint with the PDFPilot tools for AI agents, federating SEOPilot and Scope MCPs.', version: SERVER_INFO.version, protocolVersion: '1.0.1',
@@ -513,7 +516,7 @@ export default {
         organization: { '@type': 'Organization', '@id': 'https://ionity.co.za/#organization', name: 'Ionity Global (Pty) Ltd', url: 'https://ionity.co.za/' },
         resources: {
           agentCard: `${origin}/.well-known/agent-card.json`, did: `${origin}/.well-known/did.json`, mcpServer: `${origin}/.well-known/mcp.json`, mcpEndpoint: `${origin}/pdfpilot/mcp`,
-          seoMcp: `${origin}/seo/mcp`, scopeMcp: `${origin}/scope/mcp`, skyMcp: `${origin}/sky/mcp`, llmsTxt: 'https://pdf.ionity.co.za/llms.txt', llmsFullTxt: 'https://pdf.ionity.co.za/llms-full.txt', sitemap: 'https://pdf.ionity.co.za/sitemap.xml',
+          seoMcp: `${origin}/seo/mcp`, scopeMcp: `${origin}/scope/mcp`, skyMcp: `${origin}/sky/mcp`, taxpilotMcp: `${origin}/taxpilot/mcp`, llmsTxt: 'https://pdf.ionity.co.za/llms.txt', llmsFullTxt: 'https://pdf.ionity.co.za/llms-full.txt', sitemap: 'https://pdf.ionity.co.za/sitemap.xml',
         }, updated: '2026-12-25',
       });
       if (path === '/.well-known/did.json') return J({ '@context': ['https://www.w3.org/ns/did/v1'], id: 'did:web:mcp.ionity.co.za', controller: 'did:web:ionity.co.za', alsoKnownAs: [origin + '/'], service: [{ id: 'did:web:mcp.ionity.co.za#mcp', type: 'MCPServer', serviceEndpoint: `${origin}/pdfpilot/mcp` }, { id: 'did:web:mcp.ionity.co.za#agent-card', type: 'AgentCard', serviceEndpoint: `${origin}/.well-known/agent-card.json` }] });
