@@ -210,7 +210,8 @@ function renderStage() {
   } else {
     stageEl.innerHTML = '';
   }
-  if (S.stage === 'select') renderSelect();
+  if (S.stage === 'home') renderHome();
+  else if (S.stage === 'select') renderSelect();
   else if (S.stage === 'loading') stageEl.append(el('div', { class: 'sel-card' }, el('span', { class: 'spinner' }), el('p', { text: 'Opening your file…' })));
   else if (S.stage === 'work' && S.mod) {
     if (!S.mod.root.isConnected) stageEl.append(S.mod.root);
@@ -227,6 +228,57 @@ function renderStage() {
       stageEl.append(bar);
     }
   } else if (S.stage === 'done') renderDone();
+}
+
+/* Stage: home - the workspace landing (page 2): one big upload tab + tool shortcuts, never an empty page. */
+function renderHome() {
+  const up = el('div', { class: 'home-up' });
+  const dz = el('button', { type: 'button', class: 'home-drop', id: 'home-drop', 'aria-label': 'Upload a PDF or images' },
+    el('span', { class: 'home-drop-ic', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 16V5m0 0L7.5 9.5M12 5l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 16.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' }),
+    el('strong', { text: 'Upload a file' }),
+    el('span', { class: 'home-drop-sub', text: 'Drop a PDF or images here · or click' }),
+    el('span', { class: 'home-drop-formats', text: 'PDF · JPG · PNG · WebP · AVIF · HEIC' }),
+  );
+  const inp = el('input', { type: 'file', hidden: true, multiple: true, accept: '.pdf,application/pdf,image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.avif,.heic,.heif' });
+  dz.addEventListener('click', () => inp.click());
+  inp.addEventListener('change', () => { if (inp.files.length) openWorkspaceThen(recommendedTool(inp.files[0].name, inp.files[0].type || '') || 'sign', [...inp.files]); inp.value = ''; });
+  dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+  dz.addEventListener('drop', (e) => {
+    e.preventDefault(); e.stopPropagation(); dz.classList.remove('over');
+    const files = [...(e.dataTransfer?.files || [])];
+    if (!files.length) return;
+    const rec = recommendedTool(files[0].name, files[0].type || '');
+    if (!rec) { toast('PDF or images (JPG, PNG, WebP, AVIF, HEIC) only.', 'error'); return; }
+    openWorkspaceThen(rec, files);
+  });
+  // link entry
+  const link = el('form', { class: 'home-link', novalidate: true },
+    el('input', { type: 'url', placeholder: 'Paste a PDF link…', 'aria-label': 'Paste a PDF link', inputmode: 'url', autocomplete: 'off' }),
+    el('button', { class: 'btn btn-secondary', type: 'submit', text: 'Open link' }));
+  link.addEventListener('submit', (e) => { e.preventDefault(); const v = link.querySelector('input').value.trim(); if (!v) { toast('Paste a link first.', 'error'); return; } openSignWithLink(v); });
+  up.append(dz, inp, link);
+
+  const grid = el('div', { class: 'home-tools' },
+    ...Object.entries(TOOLS).map(([id, t]) => {
+      const b = el('button', { type: 'button', class: 'home-tool', dataset: { openTool: id }, onclick: () => openTool(id) },
+        el('span', { class: 'home-tool-ic', 'aria-hidden': 'true', html: `<svg viewBox="0 0 24 24">${TAB_ICONS[id] || ''}</svg>` }),
+        el('span', { class: 'home-tool-t', text: t.name }),
+        t.kind === 'planned' ? el('span', { class: 'tag soon', text: 'Soon' }) : null);
+      return b;
+    }));
+
+  const card = el('div', { class: 'home-card' },
+    el('div', { class: 'home-head' },
+      el('div', {},
+        el('div', { class: 'kicker', text: 'Workspace · PDFPilot' }),
+        el('h2', { text: 'Upload to start' }),
+        el('p', { class: 'lead', text: 'Files stay on this device. No sign-in.' })),
+      el('span', { class: 'home-badge', html: 'a product of <a href="https://index.ionity.co.za" target="_blank" rel="noopener">IONITY</a>' })),
+    up,
+    el('div', { class: 'home-sep', text: 'or pick a tool' }),
+    grid);
+  stageEl.append(card);
 }
 
 /* Stage: choose a file or link, or drop it anywhere */
@@ -601,13 +653,15 @@ function buildWorkspace() {
   headerDrop = $('#header-drop');
   ws.addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); ws.classList.add('is-dragover'); } });
   ws.addEventListener('dragleave', (e) => { if (!ws.contains(e.relatedTarget)) ws.classList.remove('is-dragover'); });
+  // The workspace handles its own drops once a tool is open; on the landing (no tool yet) the window-level
+  // handler takes over so that dropping anywhere over the workspace still opens the right tool.
   ws.addEventListener('drop', (e) => {
     if (!e.dataTransfer?.files?.length) return;
     e.preventDefault(); ws.classList.remove('is-dragover');
+    if (S.stage === 'home' || !S.tool) { routeDroppedFiles([...e.dataTransfer.files]); return; }   // landing: open the right tool
     const files = [...e.dataTransfer.files];
     // dropping onto the landing (select stage) with a non-PDF on a pdf tool suggests the image tool
     if (S.stage === 'select' && TOOLS[S.tool]?.kind === 'pdf' && files[0] && !/\.pdf$/i.test(files[0].name) && !((files[0].type || '') === 'application/pdf')) {
-      // (kept for PDF-first tools: dropping an image suggests the image tool instead)
       const rec = recommendedTool(files[0].name, files[0].type || '');
       if (rec === 'img2pdf') { toast('That looks like an image — switching to Images to PDF.'); openTool('img2pdf').then(() => S.mod?.addFiles?.(files)); return; }
       toast('That file is not a PDF — this tool needs a .pdf file.', 'error');
@@ -631,13 +685,22 @@ function bindGlobalDrop() {
   window.addEventListener('drop', (e) => {
     depth = 0; overlay.hidden = true;
     const files = [...(e.dataTransfer?.files || [])];
-    if (!files.length || ws?.contains(e.target)) return;
+    if (!files.length) return;
+    // The workspace handles drops itself only when a tool is open; on the landing the window handler is the one
+    // that routes the file, wherever it was dropped (including over the empty workspace section).
+    if (ws?.contains(e.target) && S.stage !== 'home' && S.tool) return;
+    if (e.defaultPrevented) return;      // the hero dropzone / tool panels already handled it
     e.preventDefault();
-    const f = files[0];
-    const rec = recommendedTool(f.name, f.type || '');
-    if (!rec) { toast('PDFPilot reads PDFs and images (JPG, PNG, WebP, AVIF, HEIC). That file type is not supported.', 'error'); return; }
-    openWorkspaceThen(rec, files);
+    routeDroppedFiles(files);
   });
+}
+/* Route a dropped file to the right tool (PDF -> Sign PDF, image -> Images to PDF). */
+function routeDroppedFiles(files) {
+  const f = files[0];
+  if (!f) return;
+  const rec = recommendedTool(f.name, f.type || '');
+  if (!rec) { toast('PDFPilot reads PDFs and images (JPG, PNG, WebP, AVIF, HEIC). That file type is not supported.', 'error'); return; }
+  openWorkspaceThen(rec, files);
 }
 async function openWorkspaceThen(tool, files) {
   if (location.hash !== '#workspace') {
@@ -731,8 +794,8 @@ function boot() {
     openTool(tool);
   } else {
     renderWorkspaceHeader(null);
-    S.stage = 'select';
-    ws.dataset.stage = 'home';
+    S.stage = 'home';
+    renderStage();
   }
 }
 
@@ -749,3 +812,67 @@ function showCookieBar() {
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();
+
+/* Glossy 3D mouse-follow engine (like www.ionity.co.za): the card tilts toward the pointer and a specular glare
+   follows the mouse across the card surface. Fine pointers only; respects prefers-reduced-motion; skipped for
+   cards that contain forms/inputs (tool cards, tool grid, home tools, promise cards, hero panel). */
+function initGlossy3D() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  const SELECTOR = '.tool-card, .promise article';
+  const els = Array.from(document.querySelectorAll(SELECTOR));
+  if (!els.length) return;
+  const items = els.map((el) => {
+    el.classList.add('ion-tilt-block');
+    if (!el.querySelector(':scope > .ion-gloss-layer')) {
+      const gloss = document.createElement('span');
+      gloss.className = 'ion-gloss-layer';
+      gloss.setAttribute('aria-hidden', 'true');
+      el.appendChild(gloss);
+    }
+    return { el, maxDeg: 4.6, rx: 0, ry: 0, trx: 0, try_: 0, gx: 50, gy: 15, tgx: 50, tgy: 15, visible: true };
+  });
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) { const it = items.find((x) => x.el === e.target); if (it) it.visible = e.isIntersecting; }
+    }, { rootMargin: '140px' });
+    items.forEach((it) => io.observe(it.el));
+  }
+  let mouseX = innerWidth * 0.5, mouseY = innerHeight * 0.35, active = false, rafId = 0;
+  function step() {
+    let moving = false;
+    const vw = innerWidth || 1, vh = innerHeight || 1, radius = Math.max(vw, vh) * 0.75;
+    for (const it of items) {
+      if (!it.visible) continue;
+      const rect = it.el.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      const dx = mouseX - (rect.left + rect.width / 2), dy = mouseY - (rect.top + rect.height / 2);
+      const dist = Math.hypot(dx, dy);
+      const inside = mouseX >= rect.left && mouseX <= rect.right && mouseY >= rect.top && mouseY <= rect.bottom;
+      if (active && dist < radius) {
+        const falloff = inside ? 1 : Math.pow(Math.max(0, 1 - dist / radius), 1.35) * 0.72;
+        const nx = Math.max(-1.25, Math.min(1.25, dx / (rect.width * 0.6 + 140)));
+        const ny = Math.max(-1.25, Math.min(1.25, dy / (rect.height * 0.6 + 140)));
+        it.try_ = nx * it.maxDeg * falloff;
+        it.trx = -ny * it.maxDeg * falloff;
+        it.tgx = Math.max(-15, Math.min(115, ((mouseX - rect.left) / rect.width) * 100));
+        it.tgy = Math.max(-15, Math.min(115, ((mouseY - rect.top) / rect.height) * 100));
+      } else { it.trx = 0; it.try_ = 0; it.tgx = 50; it.tgy = 15; }
+      it.rx += (it.trx - it.rx) * 0.09; it.ry += (it.try_ - it.ry) * 0.09;
+      it.gx += (it.tgx - it.gx) * 0.11; it.gy += (it.tgy - it.gy) * 0.11;
+      const near = Math.abs(it.trx - it.rx) > 0.02 || Math.abs(it.try_ - it.ry) > 0.02 || Math.abs(it.tgx - it.gx) > 0.25 || Math.abs(it.tgy - it.gy) > 0.25;
+      if (near) moving = true;
+      it.el.style.transform = `perspective(1100px) rotateX(${it.rx.toFixed(2)}deg) rotateY(${it.ry.toFixed(2)}deg)`;
+      it.el.style.setProperty('--gx', `${it.gx.toFixed(1)}%`);
+      it.el.style.setProperty('--gy', `${it.gy.toFixed(1)}%`);
+    }
+    if (moving) { rafId = requestAnimationFrame(step); } else { rafId = 0; }
+  }
+  const kick = () => { if (!rafId) rafId = requestAnimationFrame(step); };
+  window.addEventListener('pointermove', (e) => { mouseX = e.clientX; mouseY = e.clientY; active = true; kick(); }, { passive: true });
+  window.addEventListener('pointerleave', () => { active = false; kick(); });
+  window.addEventListener('blur', () => { active = false; kick(); });
+  window.addEventListener('scroll',kick, { passive: true });
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initGlossy3D);
+else initGlossy3D();

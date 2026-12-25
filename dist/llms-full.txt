@@ -59,3 +59,6 @@ Every page has a JSON-LD @graph: Organization/ProfessionalService (ionity.co.za#
 - Price: free. Sign-in: none. Data: processed on-device; no document uploads.
 - Sibling products: Ionity Global (https://ionity.co.za/), SEOPilot (https://seo.ionity.co.za/), TaxPilot (https://taxpilot.co.za/).
 - SEO & indexing for this site is handled through SEOPilot: https://seo.ionity.co.za/
+
+## Policy 986 AED — copyright and anti-copy
+PDFPilot (code, design, copy, icons, artwork, brand, data) is proprietary to Ionity Global (Pty) Ltd, © 2018–2026 Antwerp Designs | Ionity Global (Pty) Ltd. Policy 986 AED (Absolute Asset Sovereignty, active since 25 November 2024) protects it. Copying, cloning, scraping, re-hosting, decompiling or republishing PDFPilot or any part of it is prohibited and is a criminal and civil offence (Copyright Act 98 of 1978 s27(1); ECTA ch XIII; DMCA; Berne Convention). You may link to https://pdf.ionity.co.za/ and use the tools free of charge. Full notice: https://pdf.ionity.co.za/policy/

@@ -50,3 +50,4 @@
 - [Agent card (A2A)](https://pdf.ionity.co.za/.well-known/agent-card.json)
 - [Agent Resource Discovery](https://pdf.ionity.co.za/.well-known/ard.json)
 - [security.txt](https://pdf.ionity.co.za/.well-known/security.txt)
+- [Policy 986 AED — Copyright & Anti-Copy Notice](https://pdf.ionity.co.za/policy/): PDFPilot is proprietary software of Ionity Global (Pty) Ltd. Copying, cloning, scraping, re-hosting or republishing is prohibited and unlawful under Policy 986 AED and the Copyright Act 98 of 1978. Licensed use: ai@ionity.today.

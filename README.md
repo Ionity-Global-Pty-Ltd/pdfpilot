@@ -70,3 +70,10 @@ PDFPilot is edge/browser-first, so Firebase load per user is tiny: one HTML (~32
 - Faded SA flag background (`.flag-bg` + `assets/sa-flag.png`, official SVG geometry), dark-mode `.promise` icon fix (SVG stroke:currentColor)
 - Rotating tabs: `orientTabs()` sets `data-orient="portrait"` (bottom icon rail, fixed, horizontally scrollable, active tab auto-centred) or `"landscape"` (wrapping pill row) on resize/orientationchange/screen.orientation
 - Optional Google sign-in chip in the topbar (`assets/js/auth.js`, Firebase Auth 12.19.0, popup→redirect fallback), Firebase Auth authorised domains include `pdf.ionity.co.za` and `pdf-ionity-co-za.web.app`
+
+## v1.2 (2026-12-25)
+- **Policy 986 AED**: `/policy/` page, policy strip before the footer, footer + nav links, `<meta name="copyright">`, JSON-LD copyrightHolder/license on every page, Terms section 11 rewritten (copying = criminal & civil offence), llms.txt/llms-full.txt/robots.txt notes.
+- **IONITY product branding**: hero "An IONITY product" pill, workspace home "a product of IONITY", official node mark + wordmark (from index.ionity.co.za), footer links to index.ionity.co.za. Also added PDFPilot to www.ionity.co.za/software.html (section 09 + jump link + JSON-LD + hero + sitemap + llms.txt; repo Ionity-Global/Ionity-offical-website-2026-remaster-Q3-plus).
+- **Workspace page 2 (home)**: never empty — big "Upload a file" tab (drop/click, PDF + images), link input, 9 tool shortcuts, IONITY badge. File drop anywhere on the workspace now routes (fixed drop-on-workspace doing nothing).
+- **Mouse-follow glare** (ionity.co.za style): `.tool-card`, `.promise article` tilt in 3D and a radial glare follows the pointer (`--gx/--gy`), fine pointers only, reduced-motion aware.
+- **Hard indexing**: 16-URL sitemap (added /policy/, /mcp/), IndexNow submitted via SEOPilot + api.indexnow.org + bing (all 200), SEOPilot audit GEO 100 / POPIA 100 for / and /policy/, GSC readiness `ready:true` (domain verified).

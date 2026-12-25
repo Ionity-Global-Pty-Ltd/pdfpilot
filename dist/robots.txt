@@ -49,3 +49,5 @@ Sitemap: https://pdf.ionity.co.za/sitemap.xml
 # Agent card (A2A): https://pdf.ionity.co.za/.well-known/agent-card.json
 # Agent Resource Discovery: https://pdf.ionity.co.za/.well-known/ard.json
 # Full AI dossier: https://pdf.ionity.co.za/llms-full.txt
+# Policy 986 AED (copyright, copying prohibited): https://pdf.ionity.co.za/policy/
+# MCP hub for AI agents: https://mcp.ionity.co.za/ (docs https://pdf.ionity.co.za/mcp/)
