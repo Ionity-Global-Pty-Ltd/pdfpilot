@@ -1,0 +1,26 @@
+/* TEAM */
+Organisation: Ionity Global (Pty) Ltd
+Founder & Lead Systems Architect: Johan Wilhelm van Antwerp
+Location: Centurion, Gauteng, 0157, South Africa
+Contact: ai@ionity.today | +27 64 699 9877
+Governance: Policy 986 AED | Licence AED 900
+
+/* SITE */
+Host: pdf.ionity.co.za
+Service: PDFPilot — Free PDF Tools in Your Browser (PDFPilot)
+Standards: HTML5, Schema.org JSON-LD, llms.txt, llms-full.txt, A2A Agent Card, ARD, did:web, RFC 9116 security.txt, OAuth 2.1 / OIDC, MCP
+Language: en-ZA
+Last Update: 2026-12-26
+Parent: https://ionity.co.za/
+
+/* DISCOVERY */
+https://pdf.ionity.co.za/llms-full.txt
+https://pdf.ionity.co.za/.well-known/agent-card.json
+https://pdf.ionity.co.za/.well-known/ard.json
+https://pdf.ionity.co.za/.well-known/did.json
+https://pdf.ionity.co.za/.well-known/security.txt
+https://pdf.ionity.co.za/humans.txt
+
+/* NOTICE */
+Ionity Global (Pty) Ltd is an independent South African AI, software and edge-IoT company based in Centurion, Gauteng. It is not affiliated with IONITY GmbH (ionity.com), the European EV-charging network.
+© 2018-2026 Antwerp Designs | Ionity Global (Pty) Ltd — All Rights Reserved.
