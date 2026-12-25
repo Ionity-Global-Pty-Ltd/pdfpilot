@@ -1,0 +1,7 @@
+Contact: mailto:ai@ionity.today
+Contact: https://ionity.co.za/contact/
+Expires: 2027-12-31T23:59:00.000Z
+Preferred-Languages: en, af
+Canonical: https://pdf.ionity.co.za/.well-known/security.txt
+Policy: https://ionity.co.za/security.txt
+# PDFPilot - Ionity Global (Pty) Ltd - Policy 986 AED

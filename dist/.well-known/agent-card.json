@@ -1,0 +1,22 @@
+{
+  "name": "PDFPilot with AEDi",
+  "description": "Free, browser-only PDF toolkit by Ionity Global (Pty) Ltd: sign PDFs, compress (Preserve or Aggressive), merge/split/extract/delete/rotate pages, convert JPG/PNG/WebP/AVIF/HEIC to PDF, render PDF to PNG/JPEG, extract text, and create freelance invoices with a logo. Files never leave the device; no sign-in.",
+  "version": "1.0.0",
+  "protocolVersion": "1.0.1",
+  "provider": { "organization": "Ionity Global (Pty) Ltd", "url": "https://ionity.co.za/", "contact": "ai@ionity.today" },
+  "url": "https://pdf.ionity.co.za/",
+  "documentationUrl": "https://pdf.ionity.co.za/llms.txt",
+  "capabilities": { "streaming": false, "pushNotifications": false, "stateTransitionHistory": false },
+  "defaultInputModes": ["text/plain", "application/pdf", "image/*"],
+  "defaultOutputModes": ["application/pdf", "image/png", "image/jpeg", "text/plain", "application/zip"],
+  "skills": [
+    { "id": "sign-pdf", "name": "Sign PDF", "description": "Draw, type or upload a signature and place it on any page of a PDF in the browser.", "tags": ["pdf", "signature", "esign"] },
+    { "id": "compress-pdf", "name": "Compress PDF", "description": "Preserve mode keeps text, links and bookmarks; Aggressive mode renders pages to JPEG to shrink heavy scans.", "tags": ["pdf", "compress", "optimise"] },
+    { "id": "page-management", "name": "Page Management", "description": "Merge PDFs, split by page range or into single pages (ZIP), extract or delete pages, rotate pages.", "tags": ["pdf", "merge", "split", "rotate"] },
+    { "id": "images-to-pdf", "name": "Images to PDF", "description": "Convert JPG, PNG (transparency kept), WebP, AVIF and HEIC to PDF, up to 50 files at a time.", "tags": ["pdf", "jpg", "png", "webp", "avif", "heic"] },
+    { "id": "pdf-to-images", "name": "PDF to Images", "description": "Render PDF pages to PNG or JPEG at 72-600 dpi, downloaded as a ZIP.", "tags": ["pdf", "png", "jpeg"] },
+    { "id": "pdf-to-text", "name": "PDF to Text", "description": "Extract the selectable text layer page by page as .txt.", "tags": ["pdf", "text", "extract"] },
+    { "id": "invoice-template", "name": "Freelance Invoice Template", "description": "Editable invoice template with custom logo, tax, discount and payment details, exported as a vector PDF.", "tags": ["invoice", "template", "freelance"] }
+  ],
+  "security": { "privacy": "https://pdf.ionity.co.za/privacy/", "terms": "https://pdf.ionity.co.za/terms/", "securityTxt": "https://pdf.ionity.co.za/.well-known/security.txt", "popia": "On-device processing; no uploads; anonymous visitor cookie; optional consent-based GA4." }
+}

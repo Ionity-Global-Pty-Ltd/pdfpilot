@@ -1,0 +1,10 @@
+{
+  "@context": ["https://www.w3.org/ns/did/v1"],
+  "id": "did:web:pdf.ionity.co.za",
+  "controller": "did:web:ionity.co.za",
+  "alsoKnownAs": ["https://pdf.ionity.co.za/"],
+  "service": [
+    { "id": "did:web:pdf.ionity.co.za#agent-card", "type": "AgentCard", "serviceEndpoint": "https://pdf.ionity.co.za/.well-known/agent-card.json" },
+    { "id": "did:web:pdf.ionity.co.za#llms", "type": "LLMsTxt", "serviceEndpoint": "https://pdf.ionity.co.za/llms.txt" }
+  ]
+}

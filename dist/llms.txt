@@ -46,3 +46,7 @@
 - [Ionity Global](https://ionity.co.za/) — AI automation, custom software, edge IoT.
 - [SEOPilot](https://seo.ionity.co.za/) — free AI SEO & AEO automation; SEO indexing for pdf.ionity.co.za is handled via SEOPilot.
 - [TaxPilot](https://taxpilot.co.za/) — SARS tax assistant with AEDi.
+- [llms-full.txt](https://pdf.ionity.co.za/llms-full.txt)
+- [Agent card (A2A)](https://pdf.ionity.co.za/.well-known/agent-card.json)
+- [Agent Resource Discovery](https://pdf.ionity.co.za/.well-known/ard.json)
+- [security.txt](https://pdf.ionity.co.za/.well-known/security.txt)

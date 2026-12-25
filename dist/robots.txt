@@ -45,3 +45,7 @@ Allow: /
 Sitemap: https://pdf.ionity.co.za/sitemap.xml
 # AI discovery: https://pdf.ionity.co.za/llms.txt
 # Indexing is managed through seo.ionity.co.za (SEOPilot): https://seo.ionity.co.za/
+# IndexNow key: https://pdf.ionity.co.za/zzlkced0a9x8ukuxlckl2gw79cbf0nwg.txt
+# Agent card (A2A): https://pdf.ionity.co.za/.well-known/agent-card.json
+# Agent Resource Discovery: https://pdf.ionity.co.za/.well-known/ard.json
+# Full AI dossier: https://pdf.ionity.co.za/llms-full.txt

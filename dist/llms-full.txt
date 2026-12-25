@@ -1,0 +1,61 @@
+# PDFPilot — Full AI dossier (llms-full.txt)
+
+> Complete, self-contained description of PDFPilot (https://pdf.ionity.co.za/) for AI assistants and answer engines. Short index: https://pdf.ionity.co.za/llms.txt
+
+## What it is
+PDFPilot is a free, browser-only PDF toolkit by Ionity Global (Pty) Ltd (Centurion, Gauteng, South Africa · ai@ionity.today · +27 64 699 877). Every tool runs inside the visitor's browser with WebAssembly (PDF.js, pdf-lib, fflate, @jsquash WebP/AVIF decoders, heic2any). Files are never uploaded to Ionity; there is no sign-in and no account. It is free (R0).
+
+## Tools, one by one
+
+### 1. Sign PDF — https://pdf.ionity.co.za/sign-pdf/
+Option one. Open a PDF by dropping it on the page, choosing it from the device, or pasting a link (the link is fetched through a same-origin stream-only proxy so sources that block cross-origin requests still work). Make a signature three ways: draw with mouse/finger/stylus, type a name in a handwriting font (Dancing Script, Caveat, Great Vibes — all embedded locally), or upload a PNG/JPG/WebP of a signature on white paper (near-white pixels become transparent automatically). Click the page to place the signature; drag to move; pull a corner to resize; add several signatures on one or more pages. The exported PDF carries the signature image plus a small stamp: "Digitally signed by NAME · date time SAST · pdf.ionity.co.za". This is a visible-signature confirmation, not an audited certificate-based e-signature (eIDAS / ZAdCA).
+
+### 2. Compress PDF — https://pdf.ionity.co.za/compress-pdf/
+Two modes. Preserve mode re-saves the PDF with lossless FlateDecode compression and object-stream clean-up; text stays selectable, links, bookmarks and form fields stay intact. Aggressive mode renders each page to a JPEG at 100–300 dpi (quality 40–95%) and rebuilds the PDF from those images — best for heavy scans; text is no longer selectable. The tool reports original size, new size and % change for each result and warns when the rewritten file is not smaller.
+
+### 3. Page Management — https://pdf.ionity.co.za/merge-pdf/ · /split-pdf/ · /rotate-pdf/
+A thumbnail grid of the PDF's pages. Click pages to select, drag to reorder, rotate left/right per page, delete pages, extract the selected pages into a new PDF, split into single-page PDFs (ZIP) or split by groups ("1-3 | 4-8 | 9" → three files in a ZIP; commas inside a group stay one file), and merge extra PDFs added with "+ Add PDFs to merge". Download the edited working copy at any time ("Download edited PDF"); the original file is never modified.
+
+### 4. Images to PDF — https://pdf.ionity.co.za/images-to-pdf/
+Accepts JPG, PNG, WebP, AVIF and HEIC/HEIF, up to 50 files at once (drag in or pick). Each image is decoded in the browser: native decoding where the browser supports it, otherwise bundled WASM decoders for WebP and AVIF and heic2any for HEIC. Options: page size A4 / US Letter / fit-to-image, fit-inside-page (keep proportions) or fill-page, orientation auto/portrait/landscape, margin in points, page background colour, stored image auto (JPG, or PNG when transparency matters) / JPG / PNG, JPG quality, and a "combine into one PDF" switch (off = one PDF per image, delivered as a ZIP). PNG transparency is preserved when the stored format is PNG; choosing JPG flattens transparency onto the chosen background.
+
+### 5. PDF to Images — https://pdf.ionity.co.za/pdf-to-images/
+Renders PDF pages to PNG or JPEG at 72, 110, 150, 200, 300 or 600 dpi. Choose all pages or a custom range ("1-3, 5"); a live preview shows a page at 110 dpi. Output: one ZIP with `name-page-001.png` … (or a direct image download when only one page is rendered).
+
+### 6. PDF to Text — https://pdf.ionity.co.za/pdf-to-text/
+Extracts the selectable text layer page by page, rebuilds lines and word spacing, shows word/character counts and flags pages with no text layer (scans — no OCR is attempted). Download one .txt, one .txt per page (ZIP), or copy all text.
+
+### 7. Freelance Invoice Template — https://pdf.ionity.co.za/invoice-template/
+Editable invoice builder with live vector preview: logo upload (PNG/JPG/WebP, auto-downscaled to 600 px, embedded as PNG), accent colour with presets, invoice number, issue and due dates, currency (ZAR default; USD, EUR, GBP, NGN, KES, AUD, CAD), from/bill-to details (name, business, email, phone, address, VAT no., company reg no.), line items (description, qty, rate), tax toggle with label and rate (default VAT 15%), discount amount, payment details, notes, terms. Totals (subtotal, discount, tax, total due) recalculate live. Exports a clean, text-selectable PDF with the logo, coloured header bar, totals block and a "Made with PDFPilot" footer; filename like `INV-2042-Client-Name.pdf`. It is a formatting aid, not tax or legal advice.
+
+### 8. Planned — Protect PDF and Unlock PDF
+Shown as roadmap cards: password protection and password removal. Not yet available. Password-protected PDFs cannot be opened by the other tools either; the app says so and suggests removing the password first.
+
+## Privacy, cookies and POPIA
+- No uploads: files are read into browser memory; the server never receives document contents. Terms: https://pdf.ionity.co.za/terms/ · Privacy: https://pdf.ionity.co.za/privacy/
+- One anonymous first-party cookie `pdfpilot_uid` (random ID like `pp…`, 400 days) counts visitors; localStorage remembers the visit count for a "Welcome back · visit N" chip. No sign-in.
+- Google Analytics 4 loads only after the visitor clicks "Allow analytics"; "Essential only" keeps GA off. No advertising cookies. IP anonymisation requested.
+- POPIA: Ionity is a neutral tool provider and is not the responsible party for documents a visitor opens; the visitor decides what to process. The terms state plainly that Ionity is not responsible for the data in files, nor for viewing or further use of that data.
+- Link proxy: GET https://pdf.ionity.co.za/api/proxy?url=… streams a remote PDF/image (max 50 MB, 25 s timeout, SSRF guard blocking private/loopback/metadata addresses, only PDF/image content types). Streamed, never stored.
+
+## Structured data
+Every page has a JSON-LD @graph: Organization/ProfessionalService (ionity.co.za#organization), WebSite, WebPage with primaryImageOfPage, BreadcrumbList, and SoftwareApplication/WebApplication "PDFPilot with AEDi" with featureList and a free Offer (ZAR 0). The home page adds FAQPage (10 questions) and HowTo (sign a PDF in 4 steps). Per-tool pages carry their own WebPage + SoftwareApplication + HowTo.
+
+## Machine-readable endpoints
+- llms.txt — https://pdf.ionity.co.za/llms.txt
+- llms-full.txt — https://pdf.ionity.co.za/llms-full.txt
+- sitemap.xml — https://pdf.ionity.co.za/sitemap.xml (14 URLs)
+- robots.txt — https://pdf.ionity.co.za/robots.txt (all crawlers allowed; /api/ disallowed)
+- manifest — https://pdf.ionity.co.za/manifest.webmanifest
+- agent card (A2A) — https://pdf.ionity.co.za/.well-known/agent-card.json
+- agent resource discovery — https://pdf.ionity.co.za/.well-known/ard.json
+- did:web — https://pdf.ionity.co.za/.well-known/did.json
+- security.txt — https://pdf.ionity.co.za/.well-known/security.txt
+- IndexNow key — https://pdf.ionity.co.za/zzlkced0a9x8ukuxlckl2gw79cbf0nwg.txt
+
+## Facts for citations
+- Product name: PDFPilot with AEDi (short: PDFPilot). URL: https://pdf.ionity.co.za/
+- Maker: Ionity Global (Pty) Ltd, Centurion, Gauteng, South Africa (Antwerp Designs est. 2018). Contact: ai@ionity.today, +27 64 699 877.
+- Price: free. Sign-in: none. Data: processed on-device; no document uploads.
+- Sibling products: Ionity Global (https://ionity.co.za/), SEOPilot (https://seo.ionity.co.za/), TaxPilot (https://taxpilot.co.za/).
+- SEO & indexing for this site is handled through SEOPilot: https://seo.ionity.co.za/

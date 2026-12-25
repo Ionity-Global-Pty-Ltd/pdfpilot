@@ -1,0 +1,18 @@
+{
+  "@context": "https://schema.org",
+  "type": "AgentResourceDiscovery",
+  "version": "1.0",
+  "domain": "pdf.ionity.co.za",
+  "canonicalAnchor": "https://ionity.co.za/",
+  "organization": { "@type": "Organization", "@id": "https://ionity.co.za/#organization", "name": "Ionity Global (Pty) Ltd", "url": "https://ionity.co.za/" },
+  "resources": {
+    "agentCard": "https://pdf.ionity.co.za/.well-known/agent-card.json",
+    "did": "https://pdf.ionity.co.za/.well-known/did.json",
+    "llmsTxt": "https://pdf.ionity.co.za/llms.txt",
+    "llmsFullTxt": "https://pdf.ionity.co.za/llms-full.txt",
+    "sitemap": "https://pdf.ionity.co.za/sitemap.xml",
+    "securityTxt": "https://pdf.ionity.co.za/.well-known/security.txt",
+    "tools": "https://pdf.ionity.co.za/"
+  },
+  "updated": "2026-12-25"
+}
