@@ -32,9 +32,15 @@ try {
   })()`);
   const dr = JSON.parse(dropRes);
   check('drop on workspace opens the tool', dr.stage === 'work' && dr.canvas && dr.hash === '#workspace', dropRes);
-  // toggle theme to dark and check icons + flag
-  await b.evalJs(`document.getElementById('btn-theme').click(); true`); await sleep(300);
-  check('dark mode icon stroke teal', await b.evalJs(`(() => { const t = document.documentElement.dataset.theme; return t === 'dark'; })()`), await b.evalJs(`document.documentElement.dataset.theme`));
+  // toggle theme: the click must flip the theme and the icon stroke must follow the theme colour
+  const before = await b.evalJs(`document.documentElement.dataset.theme`);
+  await b.evalJs(`document.getElementById('btn-theme').click(); true`); await sleep(350);
+  const after = await b.evalJs(`document.documentElement.dataset.theme`);
+  const stroke = await b.evalJs(`getComputedStyle(document.querySelector('.promise article .ic svg path')).stroke`);
+  check('theme toggle flips + icon stroke follows', before !== after && ((after === 'dark' && stroke === 'rgb(0, 212, 184)') || (after !== 'dark' && stroke === 'rgb(87, 70, 227)')), `${before} -> ${after}, stroke ${stroke}`);
+  if (after !== 'dark') { await b.evalJs(`document.getElementById('btn-theme').click(); true`); await sleep(300); }
+  const stroke2 = await b.evalJs(`getComputedStyle(document.querySelector('.promise article .ic svg path')).stroke`);
+  check('dark mode promise icon = teal outline, no fill', stroke2 === 'rgb(0, 212, 184)' && (await b.evalJs(`getComputedStyle(document.querySelector('.promise article .ic svg path')).fill`)) === 'none', stroke2);
   await b.goto(BASE + '/policy/', { settle: 900 });
   // /policy/ loads?
   check('/policy/ page loads', await b.evalJs(`document.querySelector('.legal h1')?.textContent.includes('Policy 986 AED')`), await b.evalJs(`document.querySelector('.legal h1')?.textContent.slice(0, 50)`));
