@@ -1,0 +1,10 @@
+{
+  "name": "pdfpilot-functions",
+  "description": "PDFPilot link proxy (stream-only) for Firebase Hosting",
+  "engines": { "node": "22" },
+  "main": "index.js",
+  "private": true,
+  "dependencies": {
+    "firebase-functions": "^6.0.1"
+  }
+}

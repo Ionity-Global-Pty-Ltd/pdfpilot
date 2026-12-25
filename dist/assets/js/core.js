@@ -124,13 +124,16 @@ export async function fetchUrlBytes(url, onStage) {
     throw new Error('That does not look like a valid link. Paste the full address, starting with https://');
   }
   if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links are supported.');
-  const sources = [u.href, `/api/proxy?url=${encodeURIComponent(u.href)}`];
+  // The page's CSP only allows connections to our own origin, so the same-origin stream proxy is tried first;
+  // for same-origin links the direct URL works too (and keeps the proxy out of the loop for local files).
+  const sameOrigin = u.origin === location.origin;
+  const sources = sameOrigin ? [u.href] : [`/api/proxy?url=${encodeURIComponent(u.href)}`, u.href];
   let lastErr;
   for (const src of sources) {
     try {
       onStage?.('Connecting to the link…');
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 45000);
+      const timer = setTimeout(() => ctrl.abort(), 50000);
       const res = await fetch(src, { signal: ctrl.signal, credentials: 'omit', redirect: 'follow' });
       clearTimeout(timer);
       if (!res.ok) {

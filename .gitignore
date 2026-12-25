@@ -3,3 +3,4 @@ _refs/
 *.log
 .env
 .DS_Store
+functions/node_modules/

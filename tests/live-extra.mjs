@@ -1,0 +1,40 @@
+/* Extra live checks: consent gate for GA, theme toggle, sign-by-upload on the production host. */
+import { launch } from '../app/test.mjs';
+import path from 'node:path';
+import fs from 'node:fs';
+const BASE = 'https://pdf.ionity.co.za';
+const b = await launch();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const FIX = path.join(process.cwd(), 'tests', 'fixtures');
+try {
+  await b.goto(BASE + '/', { settle: 1500 });
+  const gaBefore = await b.evalJs(`!!document.querySelector('script[src*="googletagmanager"]')`);
+  await b.evalJs(`[...document.querySelectorAll('.cookie-actions button')].find(x => x.textContent.includes('Allow')).click(); true`);
+  await sleep(1200);
+  const gaAfter = await b.evalJs(`!!document.querySelector('script[src*="googletagmanager"]') || typeof window.gtag`);
+  console.log('GA script before consent:', gaBefore, '| after allow:', gaAfter);
+  const t0 = await b.evalJs(`document.documentElement.dataset.theme`);
+  await b.evalJs(`document.getElementById('btn-theme').click(); true`);
+  const t1 = await b.evalJs(`document.documentElement.dataset.theme`);
+  await b.evalJs(`document.getElementById('btn-theme').click(); true`);
+  console.log('theme toggle:', t0, '->', t1, '->', await b.evalJs(`document.documentElement.dataset.theme`));
+  await b.goto(BASE + '/sign-pdf/', { settle: 1200 });
+  await b.setFile('.sel-card input[type=file]', [FIX + '/simple.pdf']);
+  await b.waitFor(`!!document.querySelector('.page-wrap canvas')`, { timeout: 30000 });
+  await sleep(700);
+  await b.evalJs(`document.querySelector('.inspector .seg button[data-mode="type"]').click(); true`);
+  await sleep(300);
+  await b.evalJs(`(() => { const i = document.querySelector('.sig-pane input[type=text]'); i.value = 'Live Test'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await b.waitFor(`!!document.querySelector('.typed-preview img')`, { timeout: 15000 });
+  await sleep(400);
+  const r = JSON.parse(await b.evalJs(`JSON.stringify((() => { const x = document.querySelector('.sig-layer').getBoundingClientRect(); return { x: x.left + x.width * 0.5, y: x.top + x.height * 0.72 }; })())`));
+  await b.page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', clickCount: 1 });
+  await b.page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button: 'left', clickCount: 1 });
+  await sleep(400);
+  await b.evalJs(`document.querySelector('.inspector .btn-primary').click(); true`);
+  await b.waitFor(`!!document.querySelector('.done-card')`, { timeout: 30000 });
+  await b.evalJs(`document.querySelector('.done-actions .btn-primary').click(); true`);
+  const f = await b.waitDownload(['simple-signed.pdf'], 15000);
+  console.log('live signed PDF:', path.basename(f), fs.statSync(f).size, 'bytes');
+  console.log('console errors (filtered):', b.errors.filter((e) => !/googletagmanager|google-analytics|fonts|404|ERR_BLOCKED|Failed to load resource|net::ERR/.test(e)));
+} finally { await b.close(); }

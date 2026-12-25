@@ -1,12 +1,14 @@
-/* PDFPilot link proxy for Cloudflare Pages Functions: /api/proxy?url=https://…  (stream-only, never stores the file) */
+/* PDFPilot link proxy core (CommonJS, zero dependencies) - shared by the Firebase Function, the Firebase Hosting
+   page function (ESM wrapper) and the Cloudflare Worker. Streams a remote PDF/image; never stores or logs it. */
 
-const MAX_BYTES = 50 * 1024 * 1024;
+const MAX_BYTES = 50 * 1024 * 1024; // 50 MB per proxied link
 const TIMEOUT_MS = 25000;
 
 function json(obj, status = 200) {
   return new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 }
 
+/* Block private / loopback / link-local / metadata / multicast targets (SSRF guard). */
 function isBlockedHost(hostname) {
   const h = String(hostname).toLowerCase().replace(/^\[|\]$/g, '');
   if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal') || h.endsWith('.home.arpa')) return true;
@@ -30,8 +32,7 @@ function isBlockedHost(hostname) {
   return false;
 }
 
-export async function onRequest(context) {
-  const { request } = context;
+async function handleProxy(request) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: 'Method not allowed' }, 405);
   let target;
   try {
@@ -44,16 +45,20 @@ export async function onRequest(context) {
   if (isBlockedHost(target.hostname)) return json({ error: 'That address is not allowed.' }, 403);
 
   let upstream;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
     upstream = await fetch(target.href, {
       method: request.method,
       redirect: 'follow',
       headers: { 'user-agent': 'Mozilla/5.0 (compatible; PDFPilotLinkFetcher/1.0; +https://pdf.ionity.co.za/)', accept: 'application/pdf,image/*;q=0.9,*/*;q=0.5' },
-      signal: AbortSignal.timeout ? AbortSignal.timeout(TIMEOUT_MS) : undefined,
+      signal: ctrl.signal,
     });
   } catch {
+    clearTimeout(timer);
     return json({ error: 'The link could not be reached (timeout or network error). Save the file and drop it in instead.' }, 502);
   }
+  clearTimeout(timer);
   try {
     const finalUrl = new URL(upstream.url || target.href);
     if (isBlockedHost(finalUrl.hostname)) return json({ error: 'That address is not allowed.' }, 403);
@@ -66,7 +71,7 @@ export async function onRequest(context) {
   const len = Number(upstream.headers.get('content-length') || 0);
   if (len > MAX_BYTES) return json({ error: 'That file is larger than the 50 MB link limit. Save it and drop it in instead.' }, 413);
 
-  return new Response(upstream.body, {
+  return new Response(request.method === 'HEAD' ? null : upstream.body, {
     status: 200,
     headers: {
       'content-type': type,
@@ -77,3 +82,5 @@ export async function onRequest(context) {
     },
   });
 }
+
+module.exports = { handleProxy, isBlockedHost, MAX_BYTES };

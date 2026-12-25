@@ -42,7 +42,7 @@ const server = http.createServer(async (req, res) => {
     const f = path.join(__dirname, 'fixtures', path.basename(u.pathname));
     const types = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', avif: 'image/avif', heic: 'image/heic' };
     const ext = (u.pathname.split('.').pop() || '').toLowerCase();
-    if (fs.existsSync(f)) { res.writeHead(200, { 'content-type': types[ext] || 'application/octet-stream', 'access-control-allow-origin': '*' }); return fs.createReadStream(f).pipe(res); }
+    if (fs.existsSync(f)) { res.writeHead(200, { 'content-type': types[ext] || 'application/octet-stream', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' }); return fs.createReadStream(f).pipe(res); }
     res.writeHead(404); return res.end('nf');
   }
   serveStatic(req, res, u.pathname);

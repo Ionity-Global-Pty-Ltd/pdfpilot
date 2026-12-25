@@ -33,7 +33,14 @@
         "source": "/api/**",
         "headers": [{ "key": "Cache-Control", "value": "no-store" }]
       }
+    ],
+    "rewrites": [
+      { "source": "/api/proxy", "function": { "functionId": "proxy", "region": "europe-west1" } }
     ]
+  },
+  "functions": {
+    "source": "functions",
+    "runtime": "nodejs22"
   },
   "storage": {
     "rules": "storage.rules"

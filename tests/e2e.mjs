@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const BASE = process.env.BASE || 'http://localhost:8123';
+// where the link-input test points: the local test server's fixtures (same-origin on localhost, cross-origin on the live site)
+const LINK_URL = process.env.LINK_URL || (BASE + '/__fixtures/simple.pdf');
 const FIX = path.join(process.cwd(), 'tests', 'fixtures');
 const SHOTS = path.join(process.env.TEMP || '/tmp', 'pdfpilot-shots');
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -32,7 +34,7 @@ try {
   await b.goto(BASE + '/sign-pdf/', { settle: 1200 });
   check('/sign-pdf/ opens workspace with sign tool', await b.waitFor(`!!document.querySelector('.ws-stage .sel-card')`), await b.evalJs(`document.querySelector('#ws-tool-name')?.textContent`));
   // paste a link to the fixture served by the test server (direct fetch works on same origin)
-  await b.evalJs(`(() => { const i = document.querySelector('#hero-link input'); i.value = location.origin + '/__fixtures/simple.pdf'; document.querySelector('#hero-link').requestSubmit(); return true; })()`);
+  await b.evalJs(`(() => { const i = document.querySelector('#hero-link input'); i.value = ${JSON.stringify(LINK_URL)}; document.querySelector('#hero-link').requestSubmit(); return true; })()`);
   await b.waitFor(`!!document.querySelector('.page-wrap canvas')`, { timeout: 30000, label: 'sign preview canvas' });
   check('PDF opened from link', true, await b.evalJs(`document.querySelector('.pager-label')?.textContent`));
   await sleep(500);

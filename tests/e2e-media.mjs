@@ -5,11 +5,29 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 const BASE = process.env.BASE || 'http://localhost:8123';
 const FIX = path.join(process.cwd(), 'tests', 'fixtures');
+const FIXTURE_URL = process.env.FIXTURE_URL || '/__fixtures/';
+const FIXTURE_URL_JS = JSON.stringify(FIXTURE_URL);
 const require = createRequire(path.join(process.cwd(), 'tests', 'make-pdf.cjs'));
 const { PDFDocument } = require('../app/node_modules/pdf-lib');
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ' — ' + detail : ''}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const fixtureB64 = (name) => fs.readFileSync(path.join(FIX, name)).toString('base64');
+const mimeOf = (n) => ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', avif: 'image/avif', heic: 'image/heic', pdf: 'application/pdf' }[(n.split('.').pop() || '').toLowerCase()] || 'application/octet-stream');
+/* Build a drop event with real File objects from base64 bytes (works under the strict CSP of the live site). */
+async function dropFiles(b, names, selector) {
+  const files = names.map((n) => ({ name: n, b64: fixtureB64(n), type: mimeOf(n) }));
+  return b.evalJs(`(async (files) => {
+    const dt = new DataTransfer();
+    for (const f of files) { const bin = atob(f.b64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); dt.items.add(new File([bytes], f.name, { type: f.type })); }
+    const zone = document.querySelector(${JSON.stringify(selector)});
+    const ev = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'dataTransfer', { value: dt });
+    zone.dispatchEvent(ev);
+    return 'dispatched ' + dt.files.length + ' to ' + !!zone;
+  })(${JSON.stringify(files)})`);
+}
 
 async function withPage(tool, fn) {
   const b = await launch();
@@ -26,16 +44,7 @@ try {
   /* ---------------- Images to PDF ---------------- */
   await withPage('img2pdf', async (b) => {
     // CDP's setFileInputFiles does not support multiple files: deliver a real FileList through the drop handler
-    await b.evalJs(`(async () => {
-      const names = ['sample.png', 'sample.jpg', 'sample.webp', 'sample.avif'];
-      const dt = new DataTransfer();
-      for (const n of names) { const r = await fetch('/__fixtures/' + n); dt.items.add(new File([await r.blob()], n, { type: r.headers.get('content-type') || 'application/octet-stream' })); }
-      const zone = document.querySelector('.stack .dropzone');
-      const ev = new Event('drop', { bubbles: true, cancelable: true });
-      Object.defineProperty(ev, 'dataTransfer', { value: dt });
-      zone.dispatchEvent(ev);
-      return 'dispatched dt=' + dt.files.length + ' zone=' + !!zone;
-    })()`);
+    console.log('  ' + await dropFiles(b, ['sample.png', 'sample.jpg', 'sample.webp', 'sample.avif'], '.stack .dropzone'));
     await sleep(400);
     console.log('  [img] after drop:', await b.evalJs(`JSON.stringify({ rows: document.querySelectorAll('.img-row').length, toasts: [...document.querySelectorAll('.toast')].map(t => t.textContent), stage: document.querySelector('#workspace').dataset.stage, stack: !!document.querySelector('.stack') })`));
     await b.waitFor(`document.querySelectorAll('.img-row').length >= 4`, { timeout: 10000 });
@@ -52,16 +61,7 @@ try {
 
   /* ---------------- Images to PDF: separate files ZIP + HEIC path ---------------- */
   await withPage('img2pdf', async (b) => {
-    await b.evalJs(`(async () => {
-      const names = ['sample.png', 'sample.jpg'];
-      const dt = new DataTransfer();
-      for (const n of names) { const r = await fetch('/__fixtures/' + n); dt.items.add(new File([await r.blob()], n, { type: r.headers.get('content-type') || 'application/octet-stream' })); }
-      const zone = document.querySelector('.stack .dropzone');
-      const ev = new Event('drop', { bubbles: true, cancelable: true });
-      Object.defineProperty(ev, 'dataTransfer', { value: dt });
-      zone.dispatchEvent(ev);
-      return true;
-    })()`);
+    await dropFiles(b, ['sample.png', 'sample.jpg'], '.stack .dropzone');
     await b.waitFor(`document.querySelectorAll('.img-row').length === 2`, { timeout: 10000 });
     await b.waitFor(`[...document.querySelectorAll('.img-row')].every(r => !r.textContent.includes('Reading'))`, { timeout: 30000 });
     await b.evalJs(`document.querySelector('.opt-card input[type=checkbox]').click(); true`);
@@ -128,13 +128,13 @@ try {
     await b.waitFor(`!!document.querySelector('.inv-actions .btn-primary')`, { timeout: 20000 });
     check('invoice template rendered', true, await b.evalJs(`document.querySelector('.inv-summary')?.textContent.replace(/\\s+/g, ' ')`));
     // logo upload: read the file in the page, downscale like the tool does, and hand it to the real change handler
-    const logoData = await b.evalJs(`(async () => {
-      const r = await fetch('/__fixtures/sample.png'); const blob = await r.blob();
+    const logoData = await b.evalJs(`(async (b64) => {
+      const bin = atob(b64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); const blob = new Blob([bytes], { type: 'image/png' });
       const img = new Image(); img.src = URL.createObjectURL(blob); await img.decode();
       const c = document.createElement('canvas'); c.width = Math.min(600, img.naturalWidth); c.height = Math.round(c.width * img.naturalHeight / img.naturalWidth);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       return c.toDataURL('image/png');
-    })()`);
+    })(${JSON.stringify(fixtureB64('sample.png'))})`);
     await b.evalJs(`(() => { const bin = atob(${JSON.stringify(logoData)}.split(',')[1]); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); const file = new File([bytes], 'logo.png', { type: 'image/png' }); const inp = document.querySelector('#inv-logo-input'); const dt = new DataTransfer(); dt.items.add(file); Object.defineProperty(inp, 'files', { value: dt.files, configurable: true }); inp.dispatchEvent(new Event('change')); return true; })()`);
     await b.waitFor(`!!document.querySelector('.inv-paper img.inv-logo')`, { timeout: 10000 });
     check('logo uploaded and appears in the preview', true);
