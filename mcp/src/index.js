@@ -467,7 +467,7 @@ function manifest(origin) {
     vendor: { name: 'Ionity Global (Pty) Ltd', url: 'https://www.ionity.co.za/', email: 'ai@ionity.today', country: 'ZA' },
     transport: 'streamable-http',
     endpoint: `${origin}/pdfpilot/mcp`,
-    endpoints: { pdfpilot: `${origin}/pdfpilot/mcp`, seo: `${origin}/seo/mcp`, scope: `${origin}/scope/mcp`, sky: `${origin}/sky/mcp`, taxpilot: `${origin}/taxpilot/mcp` },
+    endpoints: { pdfpilot: `${origin}/pdfpilot/mcp`, seo: `${origin}/seo/mcp`, scope: `${origin}/scope/mcp`, sky: `${origin}/sky/mcp`, nft: `${origin}/nft/mcp`, taxpilot: `${origin}/taxpilot/mcp` },
     auth: {
       note: 'Google sign-in (Firebase ID token) as Authorization: Bearer <token> from projects ionity-taxpilot, scope-ionity, ionity-seopilot or sky-aios-ionity, or an MCP API key mpk_<id>_<secret>. initialize, ping, tools/list, pdfpilot_info, pdfpilot_sign_token_qr and pdfpilot_site_audit work without a token.',
       firebase: { allowedProjects: ['ionity-taxpilot', 'scope-ionity', 'ionity-seopilot', 'sky-aios-ionity'], jwks: 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com' },
@@ -490,10 +490,10 @@ export default {
     if (method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
     try {
-      if (path === '/health' || path === '/api/health') return J({ ok: true, service: 'ionity-mcp', version: SERVER_INFO.version, time: new Date().toISOString(), endpoints: ['/pdfpilot/mcp', '/seo/mcp', '/scope/mcp', '/sky/mcp', '/taxpilot/mcp'] });
+      if (path === '/health' || path === '/api/health') return J({ ok: true, service: 'ionity-mcp', version: SERVER_INFO.version, time: new Date().toISOString(), endpoints: ['/pdfpilot/mcp', '/seo/mcp', '/scope/mcp', '/sky/mcp', '/nft/mcp', '/taxpilot/mcp'] });
       if (path === '/' ) return J({
-        name: 'Ionity MCP Hub', version: SERVER_INFO.version, description: 'PDFPilot MCP + federated SEOPilot, Scope, Sky AIOS and TaxPilot MCPs for ai.ionity.co.za, scope.ionity.co.za, sky.ionity.co.za, taxpilot.co.za and mcp.ionity.co.za',
-        endpoints: { pdfpilot: `${origin}/pdfpilot/mcp`, seo: `${origin}/seo/mcp`, scope: `${origin}/scope/mcp`, sky: `${origin}/sky/mcp`, taxpilot: `${origin}/taxpilot/mcp`, manifest: `${origin}/.well-known/mcp.json`, health: `${origin}/health`, docs: `${origin}/` },
+        name: 'Ionity MCP Hub', version: SERVER_INFO.version, description: 'PDFPilot MCP + federated SEOPilot, Scope, Sky AIOS, IONITY NFT and TaxPilot MCPs for ai.ionity.co.za, scope.ionity.co.za, sky.ionity.co.za, nft.ionity.co.za, taxpilot.co.za and mcp.ionity.co.za',
+        endpoints: { pdfpilot: `${origin}/pdfpilot/mcp`, seo: `${origin}/seo/mcp`, scope: `${origin}/scope/mcp`, sky: `${origin}/sky/mcp`, nft: `${origin}/nft/mcp`, taxpilot: `${origin}/taxpilot/mcp`, manifest: `${origin}/.well-known/mcp.json`, health: `${origin}/health`, docs: `${origin}/` },
         tools: PDF_TOOLS.map((t) => t.name),
         auth: 'Authorization: Bearer <Firebase ID token | mpk_ API key>',
       });
@@ -501,6 +501,7 @@ export default {
       if (path === '/seo/mcp' || path === '/seomcp') return await proxyMcp(request, env, env.SEO_MCP_URL || 'https://seo.ionity.co.za/api/mcp');
       if (path === '/scope/mcp') return await proxyMcp(request, env, env.SCOPE_MCP_URL || 'https://scope.ionity.co.za/mcp');
       if (path === '/sky/mcp' || path === '/skymcp') return await proxyMcp(request, env, env.SKY_MCP_URL || 'https://sky.ionity.co.za/mcp');
+      if (path === '/nft/mcp' || path === '/nftmcp') return await proxyMcp(request, env, env.NFT_MCP_URL || 'https://nft.ionity.co.za/mcp');
       if (path === '/taxpilot/mcp' || path === '/taxpilotmcp') return await proxyMcp(request, env, env.TAXPILOT_MCP_URL || 'https://africa-south1-ionity-taxpilot.cloudfunctions.net/mcp');
       if (path === '/.well-known/mcp.json') return J(manifest(origin));
       if (path === '/.well-known/agent-card.json') return J({
