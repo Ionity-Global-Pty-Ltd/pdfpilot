@@ -1,0 +1,15 @@
+{
+  "name": "pdf-ionity",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../dist",
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "run_worker_first": ["/api/*"]
+  },
+  "routes": [
+    { "pattern": "pdf.ionity.co.za", "custom_domain": true }
+  ],
+  "observability": { "enabled": true }
+}
