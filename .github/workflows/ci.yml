@@ -1,0 +1,78 @@
+name: PDFPilot CI — smoke tests, build check, deploy (Firebase Hosting)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: pdfpilot-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # syntax gate on every shipped script (no network, no browser)
+      - name: JS syntax check
+        run: |
+          for f in dist/assets/js/tools.js dist/assets/js/core.js dist/assets/js/auth.js dist/assets/js/tools/*.js mcp/src/*.js; do node --check "$f" || exit 1; done
+          echo "syntax ok"
+      - name: Static checks (Policy 986 strip, copyright meta, v-token, policy/terms pages)
+        run: |
+          node -e "const fs=require('fs');const t=fs.readFileSync('dist/index.html','utf8');for(const x of ['policy-strip','name=\"copyright\"','/policy/','/terms/','hero-drop'])if(!t.includes(x)){console.error('missing',x);process.exit(1)};for(const p of ['policy','terms','privacy','mcp','sign-pdf','compress-pdf','merge-pdf','split-pdf','images-to-pdf','pdf-to-images','pdf-to-text','invoice-template','rotate-pdf','protect-pdf','unlock-pdf'])if(!fs.existsSync('dist/'+p+'/index.html')){console.error('missing page',p);process.exit(1)};console.log('static checks ok')"
+      - name: Brand pack present (zip + svg + png)
+        run: |
+          test -f dist/assets/brand/pdfpilot-brand-pack.zip
+          test -f dist/assets/brand/svg/pdfpilot-sign-logo-full.svg
+          test -f dist/assets/brand/png/og-1200x630.png
+          echo "brand pack ok"
+      - name: MCP worker syntax
+        run: node --check mcp/src/index.js && node --check mcp/src/pdf.js && node --check mcp/src/text.js && node --check mcp/src/auth.js
+
+  # Headless-browser suites run on the runner (Chrome preinstalled on ubuntu-latest).
+  e2e:
+    runs-on: ubuntu-latest
+    needs: smoke
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Start local server
+        run: node tests/serve.cjs &
+      - name: Wait for server
+        run: for i in $(seq 1 30); do curl -sf http://localhost:8123/ >/dev/null && exit 0; sleep 1; done; exit 1
+      - name: Run e2e suites
+        run: |
+          node tests/e2e.mjs
+          node tests/e2e-pages.mjs
+          node tests/e2e-media.mjs
+          node tests/scroll-check.mjs
+          node tests/scroll-check12.mjs
+          node tests/ui-new-features.mjs
+          node tests/ui-headline-3d.mjs
+          node tests/visual-devices.mjs
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    needs: e2e
+    environment:
+      name: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Deploy to Firebase Hosting (pdf.ionity.co.za)
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          if [ -z "$FIREBASE_TOKEN" ]; then echo "FIREBASE_TOKEN secret not set — skipping deploy"; exit 0; fi
+          npx --yes firebase-tools@latest deploy --only hosting:pdf.ionity.co.za --project ionity-taxpilot --non-interactive

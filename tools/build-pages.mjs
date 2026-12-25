@@ -122,8 +122,8 @@ const legalShell = (title, desc, slug, body, breadcrumbName) => `<!doctype html>
   <meta property="og:image" content="${SITE}/assets/og.png">
   <meta property="og:url" content="${SITE}/${slug}/">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="/styles.css?v=1.2.1">
-  <script src="/theme.js?v=1.2.1"></script>
+  <link rel="stylesheet" href="/styles.css?v=1.2.3">
+  <script src="/theme.js?v=1.2.3"></script>
   <script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': [
     { '@type': 'WebPage', '@id': `${SITE}/${slug}/#webpage`, url: `${SITE}/${slug}/`, name: title, description: desc, inLanguage: 'en-ZA', isPartOf: { '@id': `${SITE}/#website` }, dateModified: TODAY, breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [ { '@type': 'ListItem', position: 1, name: 'PDFPilot', item: `${SITE}/` }, { '@type': 'ListItem', position: 2, name: breadcrumbName, item: `${SITE}/${slug}/` } ] } },
     { '@type': 'WebSite', '@id': `${SITE}/#website`, url: `${SITE}/`, name: 'PDFPilot with AEDi', publisher: { '@id': 'https://ionity.co.za/#organization' } },
@@ -161,7 +161,7 @@ const legalShell = (title, desc, slug, body, breadcrumbName) => `<!doctype html>
   <div class="foot-inner">
     <p>© 2018–<span data-year>2026</span> Antwerp Designs | Ionity Global (Pty) Ltd — All Rights Reserved · Policy 986 AED</p>
     <nav class="foot-links" aria-label="Footer">
-      <a href="https://ionity.co.za" target="_blank" rel="noopener">ionity.co.za</a>
+      <a href="https://www.ionity.co.za" target="_blank" rel="noopener">www.ionity.co.za</a>
       <a href="https://index.ionity.co.za" target="_blank" rel="noopener">index.ionity.co.za</a>
       <a href="/mcp/">MCP</a>
       <a href="/policy/">Policy 986 AED</a>
@@ -256,7 +256,7 @@ export const TERMS_BODY = `
 <p>If any part of these terms is found unenforceable, the rest remains in force. Our failure to enforce a provision is not a waiver. These terms, the Privacy &amp; Cookie Notice and any notices on the site are the whole agreement between you and us about PDFPilot.</p>
 
 <h2>19. Contact</h2>
-<p>Ionity Global (Pty) Ltd · Centurion, Gauteng, South Africa · <a href="mailto:ai@ionity.today">ai@ionity.today</a> · +27 64 699 877 · <a href="https://ionity.co.za">ionity.co.za</a></p>
+<p>Ionity Global (Pty) Ltd · Centurion, Gauteng, South Africa · <a href="mailto:ai@ionity.today">ai@ionity.today</a> · +27 64 699 877 · <a href="https://www.ionity.co.za">www.ionity.co.za</a></p>
 `;
 
 export const PRIVACY_BODY = `

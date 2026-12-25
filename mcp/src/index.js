@@ -19,7 +19,7 @@ import { authenticate, AuthError, ensureSchema, randomId } from './auth.js';
 import * as pdf from './pdf.js';
 import { extractText } from './text.js';
 
-const SERVER_INFO = { name: 'ionity-mcp', title: 'Ionity MCP Hub - PDFPilot, SEOPilot & Scope tools for AI agents', version: '1.0.0' };
+const SERVER_INFO = { name: 'ionity-mcp', title: 'Ionity MCP Hub - PDFPilot, SEOPilot & Scope tools for AI agents', version: '1.0.1' };
 const SUPPORTED_PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const MAX_B64 = 9 * 1024 * 1024;      // ~6.7 MB PDF per input on the JSON-RPC body
 const JOB_TTL_MS = 24 * 3600 * 1000;   // artifacts live 24 h in D1
@@ -45,7 +45,7 @@ const T = (name, title, description, props, required = [], extra = {}) => ({
 
 const PDF_TOOLS = [
   T('pdfpilot_info', 'PDFPilot info', 'Describe the PDFPilot tools, limits, privacy posture (files stay on the device; MCP inputs are processed in-memory at the edge and never stored unless you ask for a job artifact) and how to get a token.', {}),
-  T('pdfpilot_sign_token_qr', 'Sign helper (placement spec)', 'Explain how to sign a PDF: returns a signing placement specification ({page,x,y,w,h} in 0..1 page fractions) that the browser Sign PDF tool (https://pdf.ionity.co.za/sign-pdf/) applies. The edge does not hold private signing keys; PDFPilot signatures are visible-signature confirmations.', {
+  T('pdfpilot_sign_token_qr', 'Sign helper (placement spec)', 'Explain how to sign a PDF: returns a signing placement specification ({page,x,y,w,h} in 0..1 page fractions) that the browser Sign PDF tool (https://pdf.ionity.co.za/sign-pdf/) applies. The browser tool can also sign with the built-in IONITY sign logo (node mark + IONITY wordmark + SIGNED) and place the signature, a "Signed" mark or a date on selected text segments. The edge does not hold private signing keys; PDFPilot signatures are visible-signature confirmations.', {
     file_name: { type: 'string' }, signer_name: { type: 'string' }, page: { type: 'integer', minimum: 1 }, x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' },
   }, []),
   T('pdfpilot_merge', 'Merge PDFs', 'Merge 2+ PDFs (base64) into one PDF. Returns base64 PDF (up to ~4 MB output) or a job id + download URL for larger files.', {
@@ -53,7 +53,7 @@ const PDF_TOOLS = [
     urls: { type: 'array', items: { type: 'string' }, description: 'Public http(s) URLs of PDFs to fetch and merge' },
     filename: { type: 'string' },
   }, []),
-  T('pdfpilot_compress_preserve', 'Compress PDF (preserve)', 'Lossless "Preserve" compression: re-saves the PDF with FlateDecode object streams; text, links and bookmarks stay intact. (Aggressive image-based compression runs in the browser tool.)', {
+  T('pdfpilot_compress_preserve', 'Compress PDF (preserve)', 'Lossless "Preserve" compression: re-saves the PDF with FlateDecode object streams; text, links and bookmarks stay intact. In the browser (https://pdf.ionity.co.za/?tool=compress#workspace) the same tool adds Good / Balanced / Small / Aggressive presets and an Auto target size in KB. (Image-based Aggressive compression runs in the browser tool.)', {
     pdf_base64: { type: 'string' }, url: { type: 'string' }, filename: { type: 'string' },
   }, []),
   T('pdfpilot_pages', 'Edit pages (extract, delete, rotate, reorder)', 'One PDF operation: extract pages (e.g. "1,3-5"), delete pages, rotate by 90/180/270, or reorder ("3,1,2").', {
@@ -88,7 +88,7 @@ const PDF_TOOLS = [
 ];
 
 const PROMPTS = [
-  { name: 'sign_pdf_guide', description: 'How to sign a PDF with PDFPilot (browser tool) and what the MCP can and cannot do for signing.', arguments: [] },
+  { name: 'sign_pdf_guide', description: 'How to sign a PDF with PDFPilot (browser tool: draw, type, IONITY sign logo or upload; place on the page or on a selected text segment) and what the MCP can and cannot do for signing.', arguments: [] },
   { name: 'invoice_from_notes', description: 'Turn a short description of work into pdfpilot_invoice arguments.', arguments: [{ name: 'notes', description: 'Description of work, hours, rates', required: true }] },
 ];
 

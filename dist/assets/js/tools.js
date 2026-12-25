@@ -178,11 +178,14 @@ function renderWorkspaceHeader(toolId) {
 /* Tabs turn with the screen: pick the right label style for the current orientation and keep the active tab centred. */
 function orientTabs() {
   if (!breadcrumb) return;
-  // "portrait" = the bottom icon rail (portrait screens, or any narrow/touch screen); "landscape" = the wrapping row.
+  // "portrait" = the bottom icon rail (phones/tablets held upright, or a narrow window); "landscape" = the compact
+  // wrapping row. A phone or tablet held sideways is landscape even though it is touch and <=1100px — the tabs turn
+  // with the screen, so the rail only applies when the screen is actually taller than it is wide (or a narrow desktop
+  // window). Tablets held landscape (width >= 700) get the row; landscape phones (short height) get the compact row.
   const portrait = window.matchMedia('(orientation: portrait)').matches;
   const narrow = window.matchMedia('(max-width: 820px)').matches;
-  const touchNarrow = window.matchMedia('(pointer: coarse) and (max-width: 1100px)').matches;
-  const rail = portrait || narrow || touchNarrow;
+  const landscapeShort = window.matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
+  const rail = portrait || (narrow && !landscapeShort);
   const orient = rail ? 'portrait' : 'landscape';
   const changed = breadcrumb.dataset.orient !== orient;
   breadcrumb.dataset.orient = orient;
@@ -903,7 +906,7 @@ else boot();
 function initGlossy3D() {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-  const SELECTOR = '.tool-card, .promise article';
+  const SELECTOR = '.tool-card, .promise article, .home-tool, .mode-card';
   const els = Array.from(document.querySelectorAll(SELECTOR));
   if (!els.length) return;
   const items = els.map((el) => {
@@ -960,3 +963,67 @@ function initGlossy3D() {
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initGlossy3D);
 else initGlossy3D();
+
+/* 3D follow for the headline block and the header bar (ionity.co.za style): the hero copy tilts slightly toward the
+   pointer and a soft sheen tracks it; the topbar links lift a touch as the pointer passes. Fine pointers only. */
+function initHeadline3D() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  const copy = document.querySelector('.hero-copy');
+  const topbar = document.querySelector('.topbar');
+  const heads = Array.from(document.querySelectorAll('.lp-sec > h2'));
+  const targets = [];
+  if (copy) { copy.classList.add('ion-3d'); targets.push({ el: copy, maxDeg: 2.6, gx: 50, gy: 30 }); }
+  for (const h of heads) { h.classList.add('ion-3d'); targets.push({ el: h, maxDeg: 2.2, gx: 50, gy: 30 }); }
+  let mx = innerWidth / 2, my = innerHeight * 0.3, active = false, raf = 0;
+  for (const t of targets) { t.rx = 0; t.ry = 0; t.trx = 0; t.try_ = 0; t.curx = 50; t.cury = 30; t.tgx = 50; t.tgy = 30; }
+  function step() {
+    let moving = false;
+    for (const t of targets) {
+      const r = t.el.getBoundingClientRect();
+      if (!r.width || !r.height) { t.trx = 0; t.try_ = 0; continue; }
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const dx = mx - cx, dy = my - cy, dist = Math.hypot(dx, dy), R = Math.max(innerWidth, innerHeight) * 0.8;
+      const insideX = mx >= r.left - 80 && mx <= r.right + 80, insideY = my >= r.top - 60 && my <= r.bottom + 60;
+      if (active && insideX && insideY) {
+        t.try_ = Math.max(-2.6, Math.min(2.6, dx / (r.width * 0.6 + 200))) * t.maxDeg;
+        t.trx = -Math.max(-2.6, Math.min(2.6, dy / (r.height * 0.6 + 160))) * t.maxDeg;
+        t.tgx = Math.max(-20, Math.min(120, ((mx - r.left) / r.width) * 100));
+        t.tgy = Math.max(-20, Math.min(120, ((my - r.top) / r.height) * 100));
+      } else if (dist < R) {
+        const f = Math.pow(Math.max(0, 1 - dist / R), 1.6) * 0.4;
+        t.try_ = Math.max(-1.2, Math.min(1.2, dx / 300)) * t.maxDeg * f;
+        t.trx = -Math.max(-1.2, Math.min(1.2, dy / 300)) * t.maxDeg * f;
+        t.tgx = 50; t.tgy = 30;
+      } else { t.trx = 0; t.try_ = 0; }
+      t.rx += (t.trx - t.rx) * 0.1; t.ry += (t.try_ - t.ry) * 0.1;
+      t.curx += (t.tgx - t.curx) * 0.14; t.cury += (t.tgy - t.cury) * 0.14;
+      if (Math.abs(t.trx - t.rx) > .02 || Math.abs(t.try_ - t.ry) > .02 || Math.abs(t.tgx - t.curx) > .3 || Math.abs(t.tgy - t.cury) > .3) moving = true;
+      t.el.style.transform = `perspective(1000px) rotateX(${t.rx.toFixed(2)}deg) rotateY(${t.ry.toFixed(2)}deg)`;
+      t.el.style.setProperty('--gx', t.curx.toFixed(1) + '%');
+      t.el.style.setProperty('--gy', t.cury.toFixed(1) + '%');
+    }
+    if (moving) raf = requestAnimationFrame(step); else raf = 0;
+  }
+  const kick = () => { if (!raf) raf = requestAnimationFrame(step); };
+  window.addEventListener('pointermove', (e) => {
+    mx = e.clientX; my = e.clientY; active = true;
+    // topbar links: tiny lift toward the cursor when it is over the bar
+    if (topbar) {
+      const links = topbar.querySelectorAll('.lockup, .topnav a, .btn, .icon-btn');
+      const py = e.clientY, over = py < topbar.getBoundingClientRect().bottom + 6;
+      for (const a of links) {
+        if (!over) { a.style.transform = ''; continue; }
+        const r = a.getBoundingClientRect();
+        const d = (e.clientX - (r.left + r.width / 2)) / (r.width / 2 + 90);
+        if (Math.abs(d) < 1.6 && e.clientX > r.left - 90 && e.clientX < r.right + 90) a.style.transform = `translateY(-1.5px) scale(${(1 + 0.04 * Math.max(0, 1 - Math.abs(d))).toFixed(3)})`;
+        else a.style.transform = '';
+      }
+    }
+    kick();
+  }, { passive: true });
+  window.addEventListener('pointerleave', () => { active = false; kick(); });
+  window.addEventListener('blur', () => { active = false; kick(); });
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initHeadline3D);
+else initHeadline3D();

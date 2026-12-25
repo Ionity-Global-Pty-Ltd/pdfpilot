@@ -27,7 +27,7 @@ try {
     const target = document.querySelector('#workspace');
     const mk = (type) => { const ev = new DragEvent(type, { bubbles: true, cancelable: true }); Object.defineProperty(ev, 'dataTransfer', { value: dt }); return ev; };
     target.dispatchEvent(mk('dragenter')); target.dispatchEvent(mk('dragover')); target.dispatchEvent(mk('drop'));
-    await new Promise(r => setTimeout(r, 2500));
+    for (let i = 0; i < 60 && !document.querySelector('.page-wrap canvas'); i++) await new Promise(r => setTimeout(r, 500));
     return JSON.stringify({ stage: document.querySelector('#workspace')?.dataset.stage, tool: document.querySelector('#ws-tool-name')?.textContent, canvas: !!document.querySelector('.page-wrap canvas'), hash: location.hash });
   })()`);
   const dr = JSON.parse(dropRes);

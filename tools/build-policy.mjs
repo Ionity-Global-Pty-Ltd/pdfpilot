@@ -47,7 +47,7 @@ const body = `
 <p>Ionity monitors for copies and mirrors of its assets. If you find a copy, clone or unauthorised use of PDFPilot, email <a href="mailto:ai@ionity.today">ai@ionity.today</a> with the link. Ionity may issue takedowns, publish infringement records and pursue legal costs. This notice is governed by the laws of the Republic of South Africa; the full legal terms are in the <a href="/terms/">Terms &amp; Conditions</a> (see also section 11, Intellectual Property).</p>
 
 <h2>7. Contact</h2>
-<p>Ionity Global (Pty) Ltd · Centurion, Gauteng, South Africa · <a href="mailto:ai@ionity.today">ai@ionity.today</a> · +27 64 699 877 · <a href="https://ionity.co.za" target="_blank" rel="noopener">ionity.co.za</a> · <a href="https://index.ionity.co.za" target="_blank" rel="noopener">index.ionity.co.za</a></p>
+<p>Ionity Global (Pty) Ltd · Centurion, Gauteng, South Africa · <a href="mailto:ai@ionity.today">ai@ionity.today</a> · +27 64 699 877 · <a href="https://www.ionity.co.za" target="_blank" rel="noopener">www.ionity.co.za</a> · <a href="https://index.ionity.co.za" target="_blank" rel="noopener">index.ionity.co.za</a></p>
 `;
 let html = shell
   .replace(/<title>[\s\S]*?<\/title>/, '<title>Policy 986 AED — Copyright &amp; Anti-Copy Notice | PDFPilot | Ionity</title>')

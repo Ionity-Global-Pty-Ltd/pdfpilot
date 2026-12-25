@@ -77,10 +77,52 @@ function dataUrlToBytes(url) {
   return out;
 }
 
+/* The built-in IONITY sign logo (dist/assets/img/ionity-sign-logo.svg): the orbital node mark + IONITY wordmark +
+   a "SIGNED" line, drawn onto a transparent canvas at the size it will sit on the page (so it stays crisp). */
+let signLogoSvg = null;
+async function signLogoCanvas(targetW = 1100, variant = 'full') {
+  if (!signLogoSvg) {
+    const [r, w] = await Promise.all([
+      fetch('/assets/img/ionity-sign-logo.svg'),
+      fetch('/assets/img/ionity-wordmark-transparent-light.svg'),
+    ]);
+    if (!r.ok) throw new Error('The IONITY sign logo could not be loaded.');
+    let svgText = await r.text();
+    if (w.ok) {
+      // the official wordmark (index.ionity.co.za) is its own file; inline its inner markup into the logo template
+      const wm = await w.text();
+      const inner = wm.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '').replace(/id="([^"]+)"/g, (m, id) => `id="ionWm-$1"`);
+      const inner2 = inner.replace(/url\(#([^)]+)\)/g, (m, id) => `url(#ionWm-${id})`);
+      const wmGroup = `<g transform="translate(238 52) scale(0.13914)">${inner2}</g>` +
+        '<text x="242" y="190" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="19" letter-spacing="8.5" fill="#5746E3" opacity="0.9">SIGNED</text>' +
+        '<path d="M241 214 C 268 197, 304 222, 336 209 S 392 198, 428 211 S 489 222, 521 207 S 560 198, 583 210" stroke="#4C3FE0" stroke-width="6.5" stroke-linecap="round" fill="none"/>' +
+        '<path d="M300 234 C 352 252, 448 254, 548 233" stroke="#00B3A4" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.9"/>';
+      svgText = svgText.replace('<!--IONITY_WORDMARK-->', wmGroup);
+    }
+    signLogoSvg = svgText;
+  }
+  // "mark" variant: crop to the node mark only (0,50 → 180,106 of the 300-tall viewBox)
+  const vb = variant === 'mark' ? '0 44 190 190' : '0 0 760 300';
+  const vw = variant === 'mark' ? 190 : 760, vh = variant === 'mark' ? 190 : 300;
+  const svg = signLogoSvg.replace(/viewBox="[^"]+"[^>]*>/, (m) => `viewBox="${vb}" width="${vw}" height="${vh}">`);
+  const img = new Image();
+  img.decoding = 'async';
+  await new Promise((resolve, reject) => {
+    img.onload = resolve;
+    img.onerror = () => reject(new Error('The IONITY sign logo could not be drawn.'));
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  });
+  const H = Math.round(targetW * vh / vw);
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW; canvas.height = H;
+  canvas.getContext('2d').drawImage(img, 0, 0, targetW, H);
+  return canvas;
+}
+
 export function createSignTool(ctx) {
   const { file, lib } = ctx;
   const st = {
-    pages: 0, sizes: [], current: 1, scale: 1,
+    pages: 0, sizes: [], current: 1, scale: 1, pageW: 612, pageH: 792,
     sig: null, sigName: '', sigMode: 'draw',
     items: [],           // { id, page, x, y, w, h, sig }
     started: false,
@@ -91,12 +133,163 @@ export function createSignTool(ctx) {
   const side = el('aside', { class: 'inspector' });
   root.append(preview, side);
 
+  /* ---------------------------------------------------------- text segments (place on a text run) */
+  // The page's text layer is kept as { str, x, y, w, h } in CSS px (origin top-left of the page wrap, scaled by the
+  // same scale as the canvas) and is rebuilt on every renderPage. A dragged box over the page picks the words it covers.
+  let textWords = [];
+  let showSegs = false, segDraft = null;
+  const segBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Select text' });
+  const segBox = el('div', { class: 'seg-box', hidden: true });
+  const segHint = el('p', { class: 'hint seg-hint', text: 'Drag over the page to select a line or words of text, then pick what to put there — the signature, "Signed", or a date stamp.' });
+  const segOpt = el('select', { class: 'seg-what', 'aria-label': 'What to place on the selected text' },
+    el('option', { value: 'sig', text: 'Place the signature here' }),
+    el('option', { value: 'signed', text: 'Mark the selection "Signed"' }),
+    el('option', { value: 'date', text: 'Stamp today\'s date on it' }),
+    el('option', { value: 'signature', text: 'Place the signer\'s name' }));
+  let segHover = null;
+
+  async function loadTextLayer(n) {
+    textWords = [];
+    try {
+      const page = await lib.doc.getPage(n);
+      const tc = await page.getTextContent();
+      textWords = [];
+      for (const it of tc.items) {
+        if (!it.str || !it.str.trim()) continue;
+        const t = it.transform || [1, 0, 0, 1, 0, 0];
+        const fs = Math.hypot(t[2], t[3]) || it.height || 10;
+        const w = (it.width || 0) * st.scale, h = fs * st.scale;
+        const x = t[4] * st.scale, y = (st.pageH - t[5] - fs) * st.scale;
+        textWords.push({ str: it.str, x, y, w, h });
+      }
+    } catch { textWords = []; }
+    renderSegOverlay();
+  }
+
+  /* Build the selectable layer: one chip per text run, so the user can also click a line directly instead of dragging. */
+  function renderSegOverlay() {
+    segBox.innerHTML = '';
+    segBox.hidden = !showSegs;
+    if (!showSegs) return;
+    segBox.style.width = `${overlay.clientWidth}px`; segBox.style.height = `${overlay.clientHeight}px`;
+    // coalesce nearby runs on the same baseline into line boxes (words of one line → one big target)
+    const lines = [];
+    for (const w of textWords) {
+      const line = lines.find((l) => Math.abs(l.y - w.y) < Math.max(3, w.h * 0.35) && w.x >= l.x - 40 && w.x <= l.x + l.w + 60);
+      if (line) { line.x = Math.min(line.x, w.x); line.w = Math.max(line.x + line.w, w.x + w.w) - line.x; line.h = Math.max(line.h, w.h); line.y = Math.min(line.y, w.y); line.text += ' ' + w.str; }
+      else lines.push({ x: w.x, y: w.y, w: w.w, h: w.h, text: w.str, size: w.h });
+    }
+    for (const l of lines) {
+      const chip = el('button', { type: 'button', class: 'seg-line', title: `Text: "${l.text.trim().slice(0, 60)}" — click to pick this line`, style: { left: `${l.x}px`, top: `${l.y}px`, width: `${l.w}px`, height: `${l.h}px` }, 'aria-label': `Pick line: ${l.text.trim().slice(0, 40)}` });
+      chip.addEventListener('click', (e) => { e.stopPropagation(); placeSeg(l); });
+      chip.addEventListener('pointerenter', () => { segHover = l; });
+      segBox.appendChild(chip);
+    }
+  }
+
+  /* Put the chosen thing on a text box: centred inside the box, sized to fit it. */
+  async function placeSeg(box) {
+    const what = segOpt.value;
+    const aspect = (sig) => (sig.w && sig.h ? sig.w / sig.h : 2);
+    if (what === 'sig') {
+      if (!st.sig || st.sig.empty) { ctx.toast('Create a signature first (draw, type, logo or upload), then select the text again.', 'error'); return; }
+      const ps = st.sizes[st.current - 1];
+      const sigAsp = aspect(st.sig);
+      // fit inside the selected box, but never tiny: at least the box height (and never wider than the page)
+      let hPts = Math.max(box.h, 10) * (ps.h / overlay.clientHeight) * 1.05;
+      let wPts = hPts * sigAsp;
+      if (wPts > box.w * (ps.w / overlay.clientWidth) * 1.15) { wPts = box.w * (ps.w / overlay.clientWidth) * 1.15; hPts = wPts / sigAsp; }
+      if (wPts > ps.w * 0.9) { wPts = ps.w * 0.9; hPts = wPts / sigAsp; }
+      const w = wPts / ps.w, h = hPts / ps.h;
+      const cx = (box.x + box.w / 2) / overlay.clientWidth, cy = (box.y + box.h / 2) / overlay.clientHeight;
+      const it = { id: uid('s'), page: st.current, x: Math.max(0, Math.min(1 - w, cx - w / 2)), y: Math.max(0, Math.min(1 - h, cy - h / 2)), w, h, sig: st.sig };
+      st.items.push(it); drawItems(); renderResult();
+      ctx.toast('Signature placed on the selected text.');
+      return;
+    }
+    // text stamps: "Signed", a date, or the signer's name — placed to the right of the selected line (after the text,
+    // on the same baseline, there is room) so the original lettering stays readable; centred on the box if it does not fit.
+    const ps = st.sizes[st.current - 1];
+    const txt = what === 'signed' ? 'Signed' : what === 'date' ? fmtDate(new Date(), { day: '2-digit', month: 'short', year: 'numeric' }) : (st.sigName || 'signer');
+    const pxPerPt = overlay.clientHeight / ps.h;
+    const fsPts = Math.max(8, Math.min(18, (box.size || box.h) * 0.82 / pxPerPt));
+    // measure the real text width with a canvas so the box is right
+    const mc = document.createElement('canvas').getContext('2d');
+    mc.font = `600 ${fsPts * 4}px Arial, Helvetica, sans-serif`;
+    const wPx = mc.measureText(txt).width / 4 * pxPerPt;
+    const hPx = fsPts * 1.2 * pxPerPt;
+    const gap = fsPts * 0.55 * pxPerPt;
+    let xPx = box.x + box.w + gap, yPx = box.y + box.h - hPx + (box.h - hPx) / 2;
+    if (xPx + wPx > overlay.clientWidth - 8) { xPx = box.x + (box.w - wPx) / 2; }                    // no room beside: centre on the line
+    if (xPx < 4) xPx = 4;
+    if (yPx < 0) yPx = box.y;
+    const w = wPx / overlay.clientWidth, h = hPx / overlay.clientHeight;
+    const it = { id: uid('s'), page: st.current, x: xPx / overlay.clientWidth, y: yPx / overlay.clientHeight, w, h, text: txt, fontSize: fsPts, sig: { url: textStampUrl(txt, fsPts, 1), w: 1000, h: Math.round(1000 * hPx / wPx), empty: false, text: true } };
+    st.items.push(it); drawItems(); renderResult();
+    ctx.toast(`"${txt}" placed on the selected text.`);
+  }
+
+  /* A text stamp drawn as a transparent PNG so it previews on the page and embeds in the PDF like any other item. */
+  function textStampUrl(text, size) {
+    const c = document.createElement('canvas');
+    const px = Math.round(size * 6);
+    c.height = Math.round(px * 1.2);
+    let x = c.getContext('2d');
+    x.font = `600 ${px}px Arial, Helvetica, sans-serif`;
+    c.width = Math.max(10, Math.ceil(x.measureText(text).width) + 2);
+    x = c.getContext('2d');
+    x.font = `600 ${px}px Arial, Helvetica, sans-serif`;
+    x.fillStyle = '#5746e3'; x.textBaseline = 'middle';
+    x.fillText(text, 1, c.height / 2 + px * 0.04);
+    return c.toDataURL('image/png');
+  }
+
+  function segListeners() {
+    overlay.addEventListener('pointerdown', (e) => {
+      if (!showSegs || e.target.closest('.seg-line')) return;
+      // a drag on the page in Select text mode draws a selection box (the normal click-to-place is off while it's on)
+      e.preventDefault(); e.stopPropagation();
+      const r = overlay.getBoundingClientRect();
+      const sx = Math.max(0, Math.min(r.width, e.clientX - r.left)), sy = Math.max(0, Math.min(r.height, e.clientY - r.top));
+      segDraft = { x: sx, y: sy, w: 0, h: 0 };
+      let box = null;
+      const move = (ev) => {
+        const x = Math.max(0, Math.min(r.width, ev.clientX - r.left)), y = Math.max(0, Math.min(r.height, ev.clientY - r.top));
+        segDraft = { x: Math.min(sx, x), y: Math.min(sy, y), w: Math.abs(x - sx), h: Math.abs(y - sy) };
+        if (!box) { box = el('div', { class: 'seg-drag' }); segBox.appendChild(box); }
+        Object.assign(box.style, { left: `${segDraft.x}px`, top: `${segDraft.y}px`, width: `${segDraft.w}px`, height: `${segDraft.h}px` });
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+        box?.remove();
+        const d = segDraft; segDraft = null;
+        if (!d || d.w * d.h < 40) { ctx.toast('Drag over a line or a few words of text to select them.'); return; }
+        // words touched by the box
+        const hit = textWords.filter((w) => w.x + w.w > d.x && w.x < d.x + d.w && w.y + w.h > d.y && w.y < d.y + d.h);
+        let box2 = d;
+        if (hit.length) {
+          const x0 = Math.min(...hit.map((w) => w.x)), y0 = Math.min(...hit.map((w) => w.y));
+          const x1 = Math.max(...hit.map((w) => w.x + w.w)), y1 = Math.max(...hit.map((w) => w.y + w.h));
+          box2 = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, size: Math.max(...hit.map((w) => w.h)) };
+          const sel = el('div', { class: 'seg-drag kept' }); Object.assign(sel.style, { left: `${box2.x}px`, top: `${box2.y}px`, width: `${box2.w}px`, height: `${box2.h}px` });
+          segBox.appendChild(sel);
+          setTimeout(() => sel.classList.add('fade'), 900);
+          placeSeg(box2);
+        } else {
+          ctx.toast('No text found there — try dragging over a line of text, or click a highlighted line.');
+        }
+      };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+    }, true);
+  }
+
   /* ---------------------------------------------------------- preview */
   let canvasWrap, canvas, overlay;
   function buildPreview() {
     canvas = el('canvas', { class: 'page-canvas' });
     overlay = el('div', { class: 'sig-layer' });
-    canvasWrap = el('div', { class: 'page-wrap' }, canvas, overlay);
+    segBox.hidden = true;
+    canvasWrap = el('div', { class: 'page-wrap' }, canvas, overlay, segBox);
     preview.innerHTML = '';
     preview.append(canvasWrap);
   }
@@ -109,6 +302,7 @@ export function createSignTool(ctx) {
     try { page = await lib.doc.getPage(n); } catch (e) { return; }
     if (token !== pageToken) return;
     const base = page.getViewport({ scale: 1 });
+    st.pageW = base.width; st.pageH = base.height;
     // when the preview is not laid out yet (0 px), fall back to a readable 1.4x page; the ResizeObserver refits afterwards
     const cw = preview.clientWidth, ch = preview.clientHeight;
     const scale = cw > 0 && ch > 0 ? Math.min(Math.max(280, cw - 56) / base.width, Math.max(280, ch - 86) / base.height, 2.2) : Math.min(1.4, Math.max(0.5, 760 / base.width));
@@ -129,6 +323,7 @@ export function createSignTool(ctx) {
     Object.assign(canvasWrap.style, { width: `${W}px`, height: `${H}px` });
     Object.assign(overlay.style, { width: `${W}px`, height: `${H}px` });
     drawItems();
+    loadTextLayer(n);
     renderResult();
     pagerLabel.textContent = `Page ${st.current} of ${st.pages}`;
     const pb = pager.querySelector('.prev'), nb = pager.querySelector('.next');
@@ -155,6 +350,7 @@ export function createSignTool(ctx) {
     const it = st.items.find((i) => i.id === id);
     if (!it) return;
     e.preventDefault();
+    showSegs = false; segBox.hidden = true; segBtn.classList.remove('active'); segBtn.textContent = 'Select text';
     const rect = overlay.getBoundingClientRect();
     const pageSize = st.sizes[it.page - 1];
     const aspect = it.sig?.w && it.sig?.h ? it.sig.w / it.sig.h : (it.w * pageSize.w) / (it.h * pageSize.h);
@@ -352,6 +548,38 @@ export function createSignTool(ctx) {
       prev);
   }
 
+  /* The built-in IONITY sign logo as a one-click signature: no drawing or upload needed.
+     Two variants: the full lockup (node mark + IONITY wordmark + SIGNED) or the compact node mark only. */
+  function buildLogo(container) {
+    let variant = st.logoVariant || 'full';
+    const prev = el('div', { class: 'typed-preview logo-prev' }, el('span', { class: 'muted', text: 'Loading the IONITY sign logo…' }));
+    const pick = el('div', { class: 'seg logo-variant' });
+    for (const [k, l] of [['full', 'Full lockup'], ['mark', 'Node mark only']]) {
+      const b = el('button', { type: 'button', class: variant === k ? 'active' : '', text: l, dataset: { v: k } });
+      b.addEventListener('click', () => {
+        variant = k; st.logoVariant = k;
+        pick.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x.dataset.v === k));
+        load();
+      });
+      pick.append(b);
+    }
+    const note = el('p', { class: 'hint', text: variant === 'full'
+      ? 'The official IONITY sign logo: the orbital node mark, the IONITY wordmark and a "SIGNED" line — placed like any other signature. Works on every page, no ink needed.'
+      : 'The official IONITY orbital node mark on its own — small and clean, ideal for a signature line or a stamp.' });
+    container.append(pick, prev, note);
+    const load = () => {
+      prev.innerHTML = ''; prev.append(el('span', { class: 'muted', text: 'Loading the IONITY sign logo…' }));
+      signLogoCanvas(variant === 'mark' ? 700 : 1100, variant).then((c) => {
+        const tr = trimmedDataUrl(c, 6);
+        prev.innerHTML = '';
+        prev.append(el('img', { src: tr.url, alt: variant === 'mark' ? 'IONITY node mark' : 'IONITY signed logo', style: { maxHeight: variant === 'mark' ? '90px' : '110px' } }));
+        setSig({ url: tr.url, w: tr.w, h: tr.h, empty: tr.empty, logo: true }, st.sigName || 'IONITY', 'logo');
+      }).catch((e) => { prev.innerHTML = ''; prev.append(el('span', { class: 'muted', text: e.message })); });
+    };
+    load();
+    return prev;
+  }
+
   function buildUpload(container) {
     const inp = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml', hidden: true });
     const drop = el('button', { class: 'dropzone dropzone-sm', type: 'button' },
@@ -403,7 +631,7 @@ export function createSignTool(ctx) {
     side.append(el('div', { class: 'insp-h', text: '1 · Make your signature' }));
     const pane = el('div', { class: 'sig-pane' });
     const tabs = el('div', { class: 'seg' },
-      ...[['draw', 'Draw'], ['type', 'Type'], ['upload', 'Upload']].map(([k, l]) => {
+      ...[['draw', 'Draw'], ['type', 'Type'], ['logo', 'Logo'], ['upload', 'Upload']].map(([k, l]) => {
         const b = el('button', { type: 'button', class: st.sigMode === k ? 'active' : '', text: l, dataset: { mode: k } });
         b.addEventListener('click', () => {
           st.sigMode = k;
@@ -416,6 +644,7 @@ export function createSignTool(ctx) {
       pane.innerHTML = '';
       if (st.sigMode === 'draw') buildSigPad(pane);
       else if (st.sigMode === 'type') buildTyped(pane);
+      else if (st.sigMode === 'logo') buildLogo(pane);
       else buildUpload(pane);
     }
     const sigNameInp = el('input', { type: 'text', placeholder: 'e.g. Thandi Mokoena', value: st.sigName || '', maxlength: '48', id: 'signer-name' });
@@ -429,7 +658,17 @@ export function createSignTool(ctx) {
     prevBtn.addEventListener('click', () => st.current > 1 && renderPage(st.current - 1));
     nextBtn.addEventListener('click', () => st.current < st.pages && renderPage(st.current + 1));
     pager.append(prevBtn, pagerLabel, nextBtn);
-    side.append(pager, el('p', { class: 'hint', text: 'Click anywhere on the page to drop your signature. Drag it to move; pull a corner to resize.' }), resultBox);
+    // select text on the page: toggle the text-segment layer on, then click a highlighted line or drag over words
+    segBtn.classList.toggle('active', showSegs);
+    segBtn.addEventListener('click', () => {
+      showSegs = !showSegs;
+      segBtn.classList.toggle('active', showSegs);
+      segBtn.textContent = showSegs ? 'Selecting text ✓' : 'Select text';
+      segBox.hidden = !showSegs;
+      renderSegOverlay();
+      ctx.toast(showSegs ? 'Select text mode: click a highlighted line or drag over words on the page.' : 'Select text mode off. Click the page to place the signature.');
+    });
+    side.append(pager, el('div', { class: 'seg-row' }, segBtn, segOpt), segHint, el('p', { class: 'hint', text: 'Click anywhere on the page to drop your signature. Drag it to move; pull a corner to resize.' }), resultBox);
 
     side.append(el('div', { class: 'insp-h', text: '3 · Download' }));
     const signBtn = el('button', { class: 'btn btn-primary btn-block', type: 'button' }, 'Sign & download');
@@ -441,7 +680,9 @@ export function createSignTool(ctx) {
   }
 
   function bindOverlay() {
+    segListeners();
     overlay.addEventListener('pointerdown', (e) => {
+      if (showSegs) return;   // Select text mode owns drags on the page (the capture listener above draws the selection)
       const del = e.target.closest('.sig-del');
       if (del) {
         const id = del.parentElement.dataset.id;
