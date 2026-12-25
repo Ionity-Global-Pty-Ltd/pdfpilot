@@ -1,0 +1,26 @@
+name = "ionity-mcp"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+routes = [
+  { pattern = "mcp.ionity.co.za", custom_domain = true }
+]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pdfpilot-mcp"
+database_id = "870b1818-0b28-4d23-a90c-262501683e0f"
+
+[[kv_namespaces]]
+binding = "JOBS"
+id = "2ea8dddb44964846a6b6cb3746857f40"
+
+[vars]
+# Firebase projects whose Google ID tokens are accepted (audience must equal the project id)
+ALLOWED_PROJECTS = "ionity-taxpilot,scope-ionity,ionity-seopilot"
+# Existing hosted MCPs that this hub federates
+SEO_MCP_URL = "https://seo.ionity.co.za/api/mcp"
+SCOPE_MCP_URL = "https://scope.ionity.co.za/mcp"
+PDFPILOT_URL = "https://pdf.ionity.co.za"
+# Set with: npx wrangler secret put MCP_ADMIN_TOKEN   (for /admin/keys)

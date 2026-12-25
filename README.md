@@ -41,3 +41,32 @@ BASE=http://localhost:8123 node tests/e2e-media.mjs      # images→PDF (PNG/JPG
 node tests/live-extra.mjs                                # production: GA consent gate, theme, sign-by-upload
 node tests/live-link.mjs                                 # production: paste a link → /api/proxy → Cloud Function
 ```
+
+## Ionity MCP Hub — mcp.ionity.co.za (Cloudflare Worker `ionity-mcp`)
+
+One endpoint containing all Ionity tools for AI agents (used by ai.ionity.co.za / scope.ionity.co.za):
+
+| Route | What |
+|---|---|
+| `POST https://mcp.ionity.co.za/pdfpilot/mcp` | PDFPilot MCP — 11 tools: `pdfpilot_info`, `pdfpilot_site_audit`, `pdfpilot_sign_token_qr` (open); `pdfpilot_merge`, `pdfpilot_compress_preserve`, `pdfpilot_pages`, `pdfpilot_split`, `pdfpilot_images_to_pdf`, `pdfpilot_pdf_to_text`, `pdfpilot_invoice`, `pdfpilot_job_status` (auth) |
+| `POST https://mcp.ionity.co.za/seo/mcp` | federated SEOPilot MCP (proxy to seo.ionity.co.za/api/mcp, 21 tools) |
+| `POST https://mcp.ionity.co.za/scope/mcp` | federated Scope MCP (proxy to scope.ionity.co.za/mcp) |
+| `GET /.well-known/mcp.json`, `agent-card.json`, `ard.json`, `did.json`, `/health`, `/` | discovery |
+
+Auth: `Authorization: Bearer <Firebase ID token>` (Google sign-in; accepted projects `ionity-taxpilot`, `scope-ionity`, `ionity-seopilot`, verified against Google JWKs) **or** MCP API key `mpk_<id>_<secret>` (admin-created: `POST /admin/keys` with `Authorization: Bearer <MCP_ADMIN_TOKEN>`; stored SHA-256 in D1; revoke `DELETE /admin/keys/:id`). Rate limit 120 req/min/IP. Inputs: base64 or public URLs (~6.7 MB/PDF, 20 files/call); outputs >3.5 MB become 24 h job artifacts (`GET /api/bin/:id`, `GET /api/jobs/:id`, owner only).
+
+Source: `mcp/` (wrangler.toml → D1 `pdfpilot-mcp` 870b1818-…, KV `pdfpilot-mcp-jobs` 2ea8dddb…). Deploy with the account Workers token:
+`cd mcp && CLOUDFLARE_API_TOKEN=<workers token> CLOUDFLARE_ACCOUNT_ID=6c0280c272d9755d9e9d38845ecca0db npx wrangler@4 deploy`
+Live test: `node mcp/test/mcp-live.mjs` (uses `mcp/.test-key.txt`).
+Docs page: https://pdf.ionity.co.za/mcp/
+
+## Firebase free tier (Spark) — what's used and capacity
+
+Spark limits: Firestore 1 GiB / 50K reads/day / 20K writes/day; Auth 50K MAU; Hosting 10 GB + 360 MB/day transfer; Remote Config 100K fetches/day; Storage `*.firebasestorage.app` free quotas only in us-central1/us-west1/us-east1 (bucket is africa-south1 → usage metered; rules deny all, nothing is stored); Cloud Functions needs Blaze (the `proxy` link function is deployed on the project's Blaze billing account — the web tools themselves need no functions).
+
+PDFPilot is edge/browser-first, so Firebase load per user is tiny: one HTML (~32 KB) + shared JS/CSS/vendor assets (~2.6 MB first visit, cached immutable 30 days; ~60 KB repeat) + ~3 KB `init.json` for auth. **Hosting egress 360 MB/day ≈ ~100–130 new visitors per day** (≈ 3,000–4,000/month) or far more repeat visitors; **Auth 50K MAU** is the hard ceiling for signed-in users (tools work signed-out); Firestore is unused by PDFPilot. The MCP runs on Cloudflare Workers (free 100K requests/day, 10 ms CPU/request, D1 5 GB, KV 100K reads/day, 1K writes/day) — ~3,000–10,000 MCP tool calls/day within the free allowance.
+
+## UI (v1.1)
+- Faded SA flag background (`.flag-bg` + `assets/sa-flag.png`, official SVG geometry), dark-mode `.promise` icon fix (SVG stroke:currentColor)
+- Rotating tabs: `orientTabs()` sets `data-orient="portrait"` (bottom icon rail, fixed, horizontally scrollable, active tab auto-centred) or `"landscape"` (wrapping pill row) on resize/orientationchange/screen.orientation
+- Optional Google sign-in chip in the topbar (`assets/js/auth.js`, Firebase Auth 12.19.0, popup→redirect fallback), Firebase Auth authorised domains include `pdf.ionity.co.za` and `pdf-ionity-co-za.web.app`

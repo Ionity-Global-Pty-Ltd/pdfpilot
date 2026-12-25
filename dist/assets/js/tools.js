@@ -168,7 +168,30 @@ function renderWorkspaceHeader(toolId) {
   const t = TOOLS[toolId];
   const nameNode = headerTool || document.getElementById('ws-tool-name');
   if (nameNode) nameNode.textContent = t?.name || 'Choose a tool';
-  document.querySelectorAll('.crumb').forEach((b) => b.classList.toggle('active', b.dataset.tool === toolId));
+  document.querySelectorAll('.crumb').forEach((b) => {
+    const on = b.dataset.tool === toolId;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+    if (on) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  });
+}
+
+/* Tabs turn with the screen: pick the right label style for the current orientation and keep the active tab centred. */
+function orientTabs() {
+  if (!breadcrumb) return;
+  // "portrait" = the bottom icon rail (portrait screens, or any narrow/touch screen); "landscape" = the wrapping row.
+  const portrait = window.matchMedia('(orientation: portrait)').matches;
+  const narrow = window.matchMedia('(max-width: 820px)').matches;
+  const touchNarrow = window.matchMedia('(pointer: coarse) and (max-width: 1100px)').matches;
+  const rail = portrait || narrow || touchNarrow;
+  const orient = rail ? 'portrait' : 'landscape';
+  const changed = breadcrumb.dataset.orient !== orient;
+  breadcrumb.dataset.orient = orient;
+  breadcrumb.dataset.mode = rail ? 'rail' : 'row';
+  ws.dataset.orient = orient;
+  // after a rotation the strip geometry changes; put the active tab back in the middle
+  const act = breadcrumb.querySelector('.crumb.active');
+  if (act) setTimeout(() => act.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }), changed ? 120 : 60);
 }
 
 function setStage(stage) {
@@ -524,12 +547,31 @@ function paintUserChip(u) {
 }
 
 /* ------------------------------------------------------------ workspace skeleton */
+/* Tab icons + short labels (the tab strip rotates with the screen: icons on portrait/touch, labels on wide). */
+const TAB_ICONS = {
+  sign: '<path d="M4 19.5h16M5 16l2.2-5.2 6.6-6.6 3.2 3.2-6.6 6.6L5 16z"/><path d="M12.2 6.4l3.4 3.4"/>',
+  compress: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M12 10v4M9 14h6M9 17h6"/>',
+  pages: '<rect x="4" y="5" width="7" height="14" rx="1.5"/><rect x="13" y="5" width="7" height="14" rx="1.5"/>',
+  img2pdf: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5L20 17"/>',
+  pdf2img: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M11 12v5M8.5 14.5L11 17l2.5-2.5"/>',
+  pdf2txt: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M9.5 12h5M9.5 15h3.5"/>',
+  invoice: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  protect: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  unlock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
+};
+const TAB_SHORT = { sign: 'Sign', compress: 'Compress', pages: 'Pages', img2pdf: 'Img → PDF', pdf2img: 'PDF → Img', pdf2txt: 'PDF → Text', invoice: 'Invoice', protect: 'Protect', unlock: 'Unlock' };
+
 function buildWorkspace() {
   ws = $('#workspace');
   headerDrop = $('#header-drop');
-  breadcrumb = el('nav', { class: 'ws-crumbs', 'aria-label': 'Tools' },
+  breadcrumb = el('nav', { class: 'ws-crumbs', 'aria-label': 'Tools', role: 'tablist' },
     ...Object.entries(TOOLS).map(([id, t]) => {
-      const b = el('button', { type: 'button', class: 'crumb', dataset: { tool: id }, text: t.name });
+      const b = el('button', { type: 'button', class: 'crumb', dataset: { tool: id }, role: 'tab', title: t.name, 'aria-label': t.name });
+      b.append(
+        el('span', { class: 'c-ic', 'aria-hidden': 'true', html: `<svg viewBox="0 0 24 24">${TAB_ICONS[id] || ''}</svg>` }),
+        el('span', { class: 'c-lbl c-lbl-full', text: t.name }),
+        el('span', { class: 'c-lbl c-lbl-short', text: TAB_SHORT[id] || t.name }),
+      );
       b.addEventListener('click', () => openTool(id));
       return b;
     }));
@@ -543,6 +585,18 @@ function buildWorkspace() {
   ws.append(bar, breadcrumb);
   stageEl = el('div', { class: 'ws-stage' });
   ws.append(stageEl);
+  // tabs turn with the screen: re-orient on rotation or resize (debounced)
+  orientTabs();
+  let orientT = null;
+  const reorient = () => { clearTimeout(orientT); orientT = setTimeout(orientTabs, 120); };
+  window.addEventListener('orientationchange', () => setTimeout(orientTabs, 260));
+  if (window.visualViewport) visualViewport.addEventListener('resize', reorient);
+  window.addEventListener('resize', reorient);
+  try { screen.orientation?.addEventListener('change', () => setTimeout(orientTabs, 260)); } catch { /* ignore */ }
+  try {
+    window.matchMedia('(orientation: portrait)').addEventListener('change', reorient);
+    window.matchMedia('(orientation: landscape)').addEventListener('change', reorient);
+  } catch { /* ignore */ }
   headerTool = $('#ws-tool-name');
   headerDrop = $('#header-drop');
   ws.addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); ws.classList.add('is-dragover'); } });
@@ -650,6 +704,21 @@ function boot() {
 
   const user = initUser();
   paintUserChip(user);
+
+  // Optional Google sign-in (Firebase Auth). The tools work without it; signing in adds the account chip and
+  // lets the same Google ID token unlock the PDFPilot MCP for ai.ionity.co.za / scope.ionity.co.za / mcp.ionity.co.za.
+  import('/assets/js/auth.js').then(({ initAuth, mountAuthUI, AUTH }) => {
+    mountAuthUI($('#auth-host'), (u) => {
+      if (!u) return;
+      try {
+        globalThis.gtag?.('set', { user_id: S.userKey, user_properties: { signed_in: 'google' } });
+        track('sign_in_google', { method: 'google' });
+      } catch { /* ignore */ }
+      const chip = $('#user-chip');
+      if (chip) chip.textContent = `Signed in · ${(u.displayName || u.email || 'Google').split(' ')[0]}`;
+    });
+    initAuth();
+  }).catch((e) => console.warn('auth module failed to load', e));
 
   const consent = getConsent();
   if (consent === 'all') initGa();

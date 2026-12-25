@@ -459,3 +459,149 @@ dialog.confirm h3 { margin: 0 0 6px; font-size: 16px; } dialog.confirm p { margi
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; scroll-behavior: auto !important; } }
 @media print { .topbar, .foot, .cookie-bar, .hero, .lp-sec, .ws-bar, .ws-crumbs, .inv-form, .inv-actions, .toasts { display: none !important; } .invoice-tool, .inv-preview-col { display: block; border: 0; box-shadow: none; } .inv-stage { padding: 0; max-height: none; } .inv-paper { box-shadow: none; } }
+
+/* ================================================================ rotating tabs + auth ================================================================ */
+/* Tab strip: on wide screens a wrapping row; on narrow / portrait / touch screens it becomes a fixed bottom bar
+   with horizontal scrolling. When the screen rotates (landscape <-> portrait) the strip re-orients itself and the
+   active tab is scrolled back into view (see tools.js: orientTabs). */
+.ws-crumbs { position: relative; scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-behavior: smooth; }
+.ws-crumbs::-webkit-scrollbar { display: none; }
+.crumb { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; transition: background .18s var(--ease), color .18s, border-color .18s, transform .18s var(--ease); }
+.crumb .c-ic { display: none; width: 18px; height: 18px; }
+.crumb .c-ic svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.crumb:active { transform: scale(.97); }
+.crumb.active { box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--ionity-purple) 55%, transparent); }
+
+/* Auth chip in the topbar */
+.auth-chip { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px 0 8px; border-radius: 999px; border: 1px solid var(--hair); background: var(--ionity-surface-1); color: var(--ionity-text); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; max-width: 200px; transition: border-color .18s, background .18s, box-shadow .18s; }
+.auth-chip:hover { border-color: var(--ionity-purple-light); box-shadow: var(--shadow-sm); }
+.auth-chip .auth-g { display: inline-grid; place-items: center; }
+.auth-chip img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; flex: none; }
+.auth-chip .auth-ph { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--grad); color: #fff; font-size: 12px; font-weight: 700; flex: none; }
+.auth-chip .auth-name { overflow: hidden; text-overflow: ellipsis; }
+.auth-chip.signed { border-color: color-mix(in srgb, var(--ok) 40%, var(--hair)); }
+.auth-dialog { border: 1px solid var(--ionity-border); border-radius: var(--r-lg); padding: 22px 22px 16px; max-width: 440px; width: calc(100vw - 32px); background: var(--ionity-bg); color: var(--ionity-text); box-shadow: var(--shadow-lg); }
+.auth-dialog::backdrop { background: rgba(12, 14, 28, .38); backdrop-filter: blur(3px); }
+.auth-dialog h3 { margin: 0 0 8px; font-size: 18px; font-weight: 500; }
+.auth-note { margin: 0 0 14px; color: var(--ionity-text-muted); font-size: 13.5px; line-height: 1.55; }
+.auth-who { margin: 0 0 8px; font-weight: 600; font-size: 14px; }
+.auth-err { min-height: 1.2em; margin: 0 0 8px; color: var(--warn); font-size: 12.5px; }
+.auth-mcp { margin: 0 0 12px; font-size: 12.5px; color: var(--ionity-text-muted); } .auth-mcp code { font-family: var(--mono); font-size: 11.5px; background: var(--ionity-surface-2); padding: 2px 5px; border-radius: 5px; }
+
+/* Rotating layout: screens that are narrow, portrait, or touch-driven get a bottom tab bar that turns with the device. */
+@media (max-width: 820px), (orientation: portrait) and (max-width: 1024px), (pointer: coarse) and (max-width: 1100px) {
+  .ws-crumbs { position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 60; max-width: none; margin: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); gap: 2px; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; background: var(--topbar-bg); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--ionity-border); box-shadow: 0 -10px 30px -18px rgba(20, 24, 36, .35); scroll-snap-type: x proximity; }
+  .crumb { flex: 0 0 auto; flex-direction: column; justify-content: center; gap: 3px; min-width: 62px; padding: 6px 8px 5px; border-radius: 12px; font-size: 10px; font-weight: 500; line-height: 1.1; letter-spacing: .1px; text-align: center; white-space: normal; scroll-snap-align: center; color: var(--ionity-text-muted); }
+  .crumb .c-ic { display: block; width: 20px; height: 20px; }
+  .crumb.active { background: transparent; color: var(--ionity-purple); box-shadow: none; }
+  [data-theme="dark"] .crumb.active { color: var(--ionity-teal); background: transparent; }
+  .crumb.active::before { content: ''; position: absolute; top: 0; left: 18px; right: 18px; height: 3px; border-radius: 0 0 3px 3px; background: var(--grad); }
+  [data-theme="dark"] .crumb.active::after { background: rgba(0, 212, 184, .12); }
+  .ws-crumbs .crumb.active { position: relative; }
+  .ws-stage { padding-bottom: 96px; }
+  .foot-inner { padding-bottom: 76px; }
+}
+
+/* Landscape phone (short height): compact bottom bar so the page still feels tall. */
+@media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .ws-crumbs { padding-top: 3px; padding-bottom: calc(3px + env(safe-area-inset-bottom, 0px)); }
+  .crumb { flex-direction: row; gap: 5px; min-width: 0; padding: 5px 10px; font-size: 11px; }
+  .crumb .c-ic { width: 16px; height: 16px; }
+  .ws-stage { padding-bottom: 64px; }
+}
+
+/* Rotating content surfaces: docked previews inside the Sign tool fill the turn. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .browser { grid-template-columns: minmax(0, 1fr) 300px; }
+  .preview { min-height: 300px; max-height: 72vh; padding: 14px; }
+  .inspector { max-height: 72vh; }
+  .invoice-tool { grid-template-columns: 320px minmax(0, 1fr); }
+  .inv-form { max-height: 76vh; }
+  .inv-stage { max-height: 60vh; padding: 12px; }
+  .topbar { height: 52px; }
+  .hero-inner { padding-top: 22px; padding-bottom: 26px; }
+  .hero-panel { padding: 12px 14px; }
+  #hero-drop { padding: 14px 12px 12px; }
+  #hero-drop .dz-ic { width: 36px; height: 36px; font-size: 17px; margin-bottom: 4px; }
+  .hero-or { margin: 8px 0; }
+  .hero-check, .hero-privacy { display: none; }
+  .auth-dialog { padding: 16px 16px 12px; }
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  .auth-chip { padding: 0 10px; } .auth-chip .auth-name, .auth-chip .auth-t { display: none; }
+  .auth-chip.signed { padding: 0 6px; }
+  .topbar .btn-primary.hide-sm { display: none; }
+  .ws-crumbs { gap: 0; } .crumb { min-width: 56px; font-size: 9.5px; }
+  .ws-bar { padding: 12px 12px 2px; gap: 8px; }
+  .hero-inner { padding: 22px 14px 22px; }
+  .hero h1 { font-size: clamp(30px, 10vw, 44px); }
+  .hero-lead { font-size: 15px; }
+}
+
+/* --- rotating tabs v2: compact icon rail on portrait/touch, horizontal scroll on wide; active tab always centred --- */
+@media (max-width: 820px), (orientation: portrait) and (max-width: 1024px), (pointer: coarse) and (max-width: 1100px) {
+  /* the topbar stops using the viewport width trick and stays fluid when the screen turns */
+  .topbar { position: sticky; }
+  /* strip has a soft fade on both edges so the overflow direction is obvious */
+  .ws-crumbs { mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); }
+  .crumb .c-lbl-short { display: none; }
+}
+/* On phones held landscape the bottom bar turns into a compact row (icons + short labels) that tracks rotation. */
+@media (orientation: landscape) and (max-width: 1024px) and (pointer: coarse) {
+  .ws-crumbs { justify-content: flex-start; }
+  .crumb .c-lbl { display: inline; }
+}
+
+/* full labels in row mode; the rail waits for the responsive block below */
+.crumb .c-lbl-short { display: none; }
+@media (max-width: 820px), (orientation: portrait) and (max-width: 1024px), (pointer: coarse) and (max-width: 1100px) {
+  .crumb .c-lbl-full { display: none; }
+  .crumb .c-lbl-short { display: inline; }
+}
+
+/* ================================================================ dark-mode icon fix + faded SA flag ================================================================ */
+/* Fix: promise/step/privacy icons were filled black in dark mode because the SVGs inherited the default fill and had no stroke rule */
+.promise article .ic svg,
+.step .ic svg,
+.legal .callout svg,
+.hero-privacy svg,
+.promise article .ic svg path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.promise article .ic { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; }
+.promise article .ic svg { width: 20px; height: 20px; display: block; }
+[data-theme="dark"] .promise article .ic { background: linear-gradient(135deg, rgba(0, 212, 184, .16), rgba(123, 110, 240, .14)); color: var(--ionity-teal); }
+[data-theme="dark"] .promise article .ic svg path,
+[data-theme="dark"] .promise article .ic svg circle { stroke: var(--ionity-teal); }
+
+/* Faded, high-quality South African flag behind the hero and the landing (fixed, transparent, blurred edges) */
+.flag-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; opacity: .9; }
+.flag-bg::before { content: ''; position: absolute; left: 50%; top: 46%; width: min(1500px, 135vw); aspect-ratio: 3 / 2; transform: translate(-50%, -50%); background: url('/assets/sa-flag.png') center / contain no-repeat; opacity: .085; filter: blur(2.5px) saturate(1.15); mask-image: radial-gradient(closest-side, #000 38%, rgba(0,0,0,.55) 64%, transparent 92%); -webkit-mask-image: radial-gradient(closest-side, #000 38%, rgba(0,0,0,.55) 64%, transparent 92%); }
+[data-theme="dark"] .flag-bg::before { opacity: .11; filter: blur(3px) saturate(1.05); }
+.flag-bg::after { content: ''; position: absolute; inset: 0; background: radial-gradient(closest-side at 50% 46%, transparent 0, transparent 46%, var(--ionity-bg) 96%); opacity: .55; }
+[data-theme="dark"] .flag-bg::after { opacity: .7; }
+.header, body > main, body > header.topbar, body > footer.foot, .legal, body > .workspace { position: relative; z-index: 1; }
+
+
+/* --- explicit orientation switch (set by tools.js: orientTabs) so portrait/landscape never overlap --- */
+.ws-crumbs[data-orient="portrait"] { position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 60; max-width: none; margin: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); gap: 2px; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; background: var(--topbar-bg); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--ionity-border); box-shadow: 0 -10px 30px -18px rgba(20, 24, 36, .35); scroll-snap-type: x proximity; }
+.ws-crumbs[data-orient="portrait"] .crumb { flex: 0 0 auto; flex-direction: column; justify-content: center; gap: 3px; min-width: 62px; padding: 6px 8px 5px; border-radius: 12px; font-size: 10px; font-weight: 500; line-height: 1.1; text-align: center; white-space: normal; scroll-snap-align: center; color: var(--ionity-text-muted); }
+.ws-crumbs[data-orient="portrait"] .crumb .c-ic { display: block; width: 20px; height: 20px; }
+.ws-crumbs[data-orient="portrait"] .crumb .c-lbl-full { display: none; }
+.ws-crumbs[data-orient="portrait"] .crumb .c-lbl-short { display: inline; }
+.ws-crumbs[data-orient="portrait"] .crumb.active { background: transparent; color: var(--ionity-purple); box-shadow: none; }
+[data-theme="dark"] .ws-crumbs[data-orient="portrait"] .crumb.active { color: var(--ionity-teal); }
+.ws-crumbs[data-orient="portrait"] .crumb.active::before { content: ''; position: absolute; top: 0; left: 18px; right: 18px; height: 3px; border-radius: 0 0 3px 3px; background: var(--grad); }
+.ws-crumbs[data-orient="portrait"] ~ .ws-stage, .workspace[data-orient="portrait"] .ws-stage { padding-bottom: 96px; }
+.workspace[data-orient="portrait"] .foot-inner { padding-bottom: 76px; }
+.ws-crumbs[data-orient="portrait"] .crumb { position: relative; }
+
+/* landscape: explicit row style (overrides the media-query rail rules for wide-short screens) */
+.ws-crumbs[data-orient="landscape"] { position: relative; left: auto; right: auto; bottom: auto; z-index: auto; max-width: 1200px; margin: 0 auto; padding: 4px 20px 0; gap: 4px; flex-wrap: wrap; overflow: visible; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; border-top: 0; box-shadow: none; mask-image: none; -webkit-mask-image: none; }
+.ws-crumbs[data-orient="landscape"] .crumb { flex: 0 1 auto; flex-direction: row; gap: 0; min-width: 0; padding: 5px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 400; line-height: 1.55; text-align: left; white-space: nowrap; }
+.ws-crumbs[data-orient="landscape"] .crumb .c-ic { display: none; }
+.ws-crumbs[data-orient="landscape"] .crumb .c-lbl-full { display: inline; }
+.ws-crumbs[data-orient="landscape"] .crumb .c-lbl-short { display: none; }
+.ws-crumbs[data-orient="landscape"] .crumb.active { background: var(--ionity-purple); color: #fff; font-weight: 500; box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--ionity-purple) 55%, transparent); }
+[data-theme="dark"] .ws-crumbs[data-orient="landscape"] .crumb.active { background: var(--ionity-purple-dark); color: #fff; }
+.ws-crumbs[data-orient="landscape"] .crumb.active::before { display: none; }
+.workspace[data-orient="landscape"] .ws-stage { padding-bottom: 64px; }
+.workspace[data-orient="landscape"] .foot-inner { padding-bottom: 22px; }

@@ -50,6 +50,7 @@ function variantPage(v, i) {
   html = html.replace(/<section id="workspace" class="workspace" aria-label="PDFPilot workspace">/, `<section id="workspace" class="workspace" data-default-tool="${v.tool}" aria-label="PDFPilot workspace">`);
   html = html.replace(/data-open-tool="sign"/g, `data-open-tool="${v.tool}"`);
   html = html.replace(/<body id="top">/, `<body id="top" data-default-tool="${v.tool}">`);
+  html = html.replace(/<body id="top" class="has-flag">/, `<body id="top" class="has-flag" data-default-tool="${v.tool}">`);
   // quick links in the hero: point to other tools
   html = html.replace(/<button class="btn btn-primary btn-sm hide-sm" type="button" data-open-tool="[a-z0-9]+">Sign a PDF<\/button>/, `<button class="btn btn-primary btn-sm hide-sm" type="button" data-open-tool="${v.tool}">${esc(v.tool === 'invoice' ? 'Open invoice' : v.tool === 'pages' ? 'Manage pages' : v.tool === 'img2pdf' ? 'Convert images' : v.tool === 'pdf2img' ? 'Render pages' : v.tool === 'pdf2txt' ? 'Extract text' : v.tool === 'compress' ? 'Compress PDF' : v.tool === 'sign' ? 'Sign a PDF' : 'Learn more')}</button>`);
   // canonical "hero drop" copy for tools that don't take a PDF first
@@ -109,6 +110,7 @@ const legalShell = (title, desc, slug, body, breadcrumbName) => `<!doctype html>
   ] })}</script>
 </head>
 <body id="top">
+<div class="flag-bg" aria-hidden="true"></div>
 <header class="topbar">
   <a class="lockup" href="/" aria-label="IONITY PDFPilot \u2014 home">
     <span class="lockup-row">
@@ -138,6 +140,8 @@ const legalShell = (title, desc, slug, body, breadcrumbName) => `<!doctype html>
     <p>\u00a9 2018\u2013<span data-year>2026</span> Antwerp Designs | Ionity Global (Pty) Ltd \u2014 All Rights Reserved \u00b7 Policy 986 AED</p>
     <nav class="foot-links" aria-label="Footer">
       <a href="https://ionity.co.za" target="_blank" rel="noopener">ionity.co.za</a>
+      <a href="/mcp/">MCP for AI agents</a>
+      <a href="/mcp/">MCP</a>
       <a href="/terms/">Terms &amp; Conditions</a>
       <a href="/privacy/">Privacy &amp; Cookie Notice</a>
       <a href="/llms.txt">llms.txt</a>

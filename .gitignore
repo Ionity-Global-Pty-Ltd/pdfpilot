@@ -6,3 +6,7 @@ _refs/
 functions/node_modules/
 
 .firebase/
+
+mcp/node_modules/
+mcp/.mcp-admin-token.txt
+mcp/.test-key.txt
