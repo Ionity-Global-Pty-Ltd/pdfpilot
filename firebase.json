@@ -34,6 +34,11 @@
         "headers": [{ "key": "Cache-Control", "value": "no-store" }]
       }
     ],
+    "redirects": [
+      { "source": "/.well-known/mcp.json", "destination": "https://mcp.ionity.co.za/.well-known/mcp.json", "type": 301 },
+      { "source": "/.well-known/agent-card.json", "destination": "https://mcp.ionity.co.za/.well-known/agent-card.json", "type": 301 },
+      { "source": "/.well-known/ard.json", "destination": "https://mcp.ionity.co.za/.well-known/ard.json", "type": 301 }
+    ],
     "rewrites": [
       { "source": "/api/proxy", "function": { "functionId": "proxy", "region": "europe-west1" } }
     ]
