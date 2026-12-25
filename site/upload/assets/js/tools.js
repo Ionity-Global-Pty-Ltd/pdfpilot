@@ -1,0 +1,682 @@
+/* PDFPilot app shell: tool registry, file/link intake, progress overlay and done state. */
+import {
+  el, $, $$, fmtBytes, fmtDate, download, baseName, friendlyError, track, fetchUrlBytes, openPdfJs, uid, sleep,
+} from '/assets/js/core.js';
+
+/* ------------------------------------------------------------ registry */
+export const TOOLS = {
+  sign: { name: 'Sign PDF', accept: '.pdf,application/pdf', kind: 'pdf', blurb: 'Draw, type or upload a signature and place it on any page.' },
+  compress: { name: 'Compress PDF', accept: '.pdf,application/pdf', kind: 'pdf', blurb: 'Preserve text and links, or shrink heavy scans to images.' },
+  pages: { name: 'Page Management', accept: '.pdf,application/pdf', kind: 'pdf', blurb: 'Merge, split, extract, delete and rotate pages.' },
+  'img2pdf': { name: 'Images to PDF', accept: 'image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.avif,.heic,.heif', kind: 'image', blurb: 'JPG, PNG, WebP, AVIF and HEIC to PDF. Transparency kept. Up to 50 files.' },
+  'pdf2img': { name: 'PDF to Images', accept: '.pdf,application/pdf', kind: 'pdf', blurb: 'Pages to PNG or JPEG, downloaded as one ZIP.' },
+  'pdf2txt': { name: 'PDF to Text', accept: '.pdf,application/pdf', kind: 'pdf', blurb: 'Pull the selectable text out of any PDF.' },
+  invoice: { name: 'Invoice Template', accept: null, kind: 'template', blurb: 'A built-in freelance invoice template with your own logo.' },
+  protect: { name: 'Protect PDF', accept: '.pdf,application/pdf', kind: 'planned', blurb: 'Password protection for PDFs.' },
+  unlock: { name: 'Unlock PDF', accept: '.pdf,application/pdf', kind: 'planned', blurb: 'Remove a known password from a PDF.' },
+};
+
+export function recommendedTool(fileName, mime = '') {
+  const ext = (fileName.split('.').pop() || '').toLowerCase();
+  if (ext === 'pdf' || mime === 'application/pdf') return 'sign';
+  if (/^(jpe?g|png|webp|avif|heic|heif)$/.test(ext) || mime.startsWith('image/')) return 'img2pdf';
+  return null;
+}
+
+/* ------------------------------------------------------------ app state */
+const S = { tool: null, stage: 'select', bytes: null, fileObj: null, name: '', size: 0, source: '', pdfjsDoc: null, mod: null, busy: false, lastDone: null, userKey: '' };
+
+const getPdfjs = async () => (await import('/assets/js/core.js')).pdfjs;
+const getParseRange = async () => (await import('/assets/js/tools/pages.js')).parseRange;
+const getIsImage = async () => (await import('/assets/js/tools/images.js')).isImageFile;
+
+/* ------------------------------------------------------------ toast */
+let toastWrap;
+export function toast(msg, kind = '') {
+  if (!toastWrap) {
+    toastWrap = el('div', { class: 'toasts', 'aria-live': 'polite' });
+    document.body.appendChild(toastWrap);
+  }
+  const n = el('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status' }, msg);
+  toastWrap.appendChild(n);
+  setTimeout(() => n.classList.add('out'), kind === 'error' ? 5200 : 3600);
+  setTimeout(() => n.remove(), kind === 'error' ? 5600 : 4000);
+}
+
+/* ------------------------------------------------------------ progress overlay */
+let busyBox;
+function setBusy(on, text) {
+  S.busy = on;
+  if (!busyBox) {
+    busyBox = el('div', { class: 'busy-overlay', hidden: true, role: 'status', 'aria-live': 'polite' },
+      el('div', { class: 'busy-card' }, el('span', { class: 'spinner' }), el('div', { class: 'busy-text' }, el('strong', { text: '' }), el('span', { class: 'busy-sub', text: '' }))));
+    document.body.appendChild(busyBox);
+  }
+  busyBox.hidden = !on;
+  if (on) { busyBox.querySelector('strong').textContent = text || 'Working…'; busyBox.querySelector('.busy-sub').textContent = 'Everything stays on this device.'; document.body.classList.add('is-busy'); }
+  else document.body.classList.remove('is-busy');
+}
+function progress(text) {
+  if (busyBox) busyBox.querySelector('.busy-sub').textContent = text || '';
+}
+
+/* ------------------------------------------------------------ confirm dialog */
+let confirmDlg;
+function confirmBox(message, title = 'Are you sure?', okLabel = 'Continue') {
+  return new Promise((resolve) => {
+    if (!confirmDlg) {
+      const ok = el('button', { class: 'btn btn-primary', type: 'button', text: 'Continue' });
+      const cancel = el('button', { class: 'btn btn-ghost', type: 'button', text: 'Cancel' });
+      confirmDlg = el('dialog', { class: 'confirm' },
+        el('h3', { text: '' }), el('p', { class: 'confirm-msg', text: '' }),
+        el('div', { class: 'row end' }, cancel, ok));
+      document.body.appendChild(confirmDlg);
+      const close = (v) => { confirmDlg._resolve?.(v); confirmDlg._resolve = null; confirmDlg.close(); };
+      ok.addEventListener('click', () => close(true));
+      cancel.addEventListener('click', () => close(false));
+      confirmDlg.addEventListener('cancel', (e) => { e.preventDefault(); close(false); });
+    }
+    confirmDlg.querySelector('h3').textContent = title;
+    confirmDlg.querySelector('.confirm-msg').textContent = message;
+    confirmDlg.querySelector('.btn-primary').textContent = okLabel;
+    confirmDlg._resolve = resolve;
+    confirmDlg.showModal();
+  });
+}
+
+/* ------------------------------------------------------------ done state */
+function saveBlob(blob, filename, gaEvent) {
+  download(blob, filename);
+  track(gaEvent || 'file_download', { tool: S.tool || 'unknown', file_type: (filename.split('.').pop() || '').toLowerCase() });
+  const last = S.lastDone;
+  if (last) {
+    last.downloaded = (last.downloaded || 0) + 1;
+    const badge = $('#done-meta'); // no-op; badge handled by setDone callers
+    void badge;
+  }
+}
+
+function setDone({ blob, name, meta, actions = [], downloadLabel }) {
+  S.lastDone = { blob, name, meta, actions, downloadLabel };
+  S.stage = 'done';
+  renderStage();
+}
+
+/* ------------------------------------------------------------ core context passed to tools */
+const ctx = {
+  get file() { return { name: S.name, bytes: S.bytes, size: S.bytes?.length || 0 }; },
+  setBusy, progress, toast, setDone, saveBlob, confirm: confirmBox, track,
+  friendly: friendlyError, hexToRgb, fmtBytes,
+  parseRange: (text, max) => { let fn; return parseRangeSync(text, max); },
+  loadPdfLib: async () => (await import('/assets/js/core.js')).loadPdfLib(),
+  /* Make sure a PDF.js document is open for the current file (tools call this defensively in start()). */
+  loadPdf: async (bytes) => {
+    if (bytes) {
+      const { openPdfJs, sniffPdf } = await import('/assets/js/core.js');
+      if (!sniffPdf(bytes)) throw new Error('Invalid PDF');
+      S.pdfjsDoc = await openPdfJs(bytes);
+      return S.pdfjsDoc;
+    }
+    if (S.pdfjsDoc) return S.pdfjsDoc;
+    const { openPdfJs, sniffPdf } = await import('/assets/js/core.js');
+    if (!S.bytes || !sniffPdf(S.bytes)) throw new Error('Invalid PDF');
+    S.pdfjsDoc = await openPdfJs(S.bytes);
+    return S.pdfjsDoc;
+  },
+  get pdfjsDoc() { return S.pdfjsDoc; },
+  get doc() { return S.pdfjsDoc; },
+  /* fresh accessor object every time: tools keep the destructured `lib` they got at construction */
+  get lib() { return S.pdfjsDoc ? { get doc() { return S.pdfjsDoc; }, get numPages() { return S.pdfjsDoc?.numPages || 0; } } : null; },
+  forgetPdf: () => { try { S.pdfjsDoc?.destroy?.(); } catch { /* ignore */ } S.pdfjsDoc = null; },
+  loadFontkit: async () => (await import('/assets/js/core.js')).loadFontkit(),
+  pageSizes: async () => Promise.all(Array.from({ length: S.pdfjsDoc.numPages }, (_, i) => S.pdfjsDoc.getPage(i + 1).then((p) => { const s = p.getViewport({ scale: 1 }); return { w: s.width, h: s.height, rot: p.rotate || 0 }; }))),
+  setStage,
+  downloadWorking: null,
+  dirty: () => false,
+};
+
+function hexToRgb(hex) {
+  const h = String(hex || '#5746e3').replace('#', '');
+  const f = h.length === 3 ? h.split('').map((c) => c + c).join('') : h.padEnd(6, '0');
+  const n = parseInt(f.slice(0, 6), 16);
+  return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 };
+}
+
+/* Simple sync range parser (used by pdf2txt / pdf2img); pages.js exports the same logic. */
+export function parseRangeSync(str, max) {
+  const out = [], seen = new Set();
+  for (const part of String(str || '').split(/[,\n]+/)) {
+    const p = part.trim();
+    if (!p) continue;
+    const m = p.match(/^(\d+)\s*[-–]\s*(\d+)$/);
+    if (m) {
+      let a = parseInt(m[1], 10), b = parseInt(m[2], 10);
+      if (a > b) [a, b] = [b, a];
+      for (let i = a; i <= b; i++) if (i >= 1 && i <= max && !seen.has(i)) { seen.add(i); out.push(i); }
+    } else if (/^\d+$/.test(p)) {
+      const i = parseInt(p, 10);
+      if (i >= 1 && i <= max && !seen.has(i)) { seen.add(i); out.push(i); }
+    }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------ workspace DOM */
+let ws, stageEl, headTitle, headSub, breadcrumb, headerTool, headerDrop;
+
+function renderWorkspaceHeader(toolId) {
+  const t = TOOLS[toolId];
+  const nameNode = headerTool || document.getElementById('ws-tool-name');
+  if (nameNode) nameNode.textContent = t?.name || 'Choose a tool';
+  document.querySelectorAll('.crumb').forEach((b) => b.classList.toggle('active', b.dataset.tool === toolId));
+}
+
+function setStage(stage) {
+  S.stage = stage;
+  renderStage();
+}
+
+function renderStage() {
+  renderWorkspaceHeader(S.tool);
+  ws.dataset.stage = S.stage;
+  if (!stageEl) return;
+  // when a tool's root is the only content, leave it attached instead of detaching and re-inserting it
+  // (a detached element measures 0×0 and would re-render the preview at the wrong size)
+  if (S.stage === 'work' && S.mod && S.mod.root.parentNode === stageEl) {
+    // keep as-is
+  } else {
+    stageEl.innerHTML = '';
+  }
+  if (S.stage === 'select') renderSelect();
+  else if (S.stage === 'loading') stageEl.append(el('div', { class: 'sel-card' }, el('span', { class: 'spinner' }), el('p', { text: 'Opening your file…' })));
+  else if (S.stage === 'work' && S.mod) {
+    if (!S.mod.root.isConnected) stageEl.append(S.mod.root);
+    if (S.tool === 'pages' && !stageEl.querySelector('#pm-download')) {
+      const bar = el('div', { class: 'actions pages-dl' });
+      const dlBtn = el('button', { class: 'btn btn-primary', type: 'button', id: 'pm-download', text: 'Download edited PDF' });
+      dlBtn.addEventListener('click', () => {
+        try {
+          const r = ctx.pagesDownload?.();
+          if (r && typeof r.catch === 'function') r.catch((e) => toast(friendlyError(e), 'error'));
+        } catch (e) { toast(friendlyError(e), 'error'); }
+      });
+      bar.append(dlBtn, el('span', { class: 'muted small', text: 'Use the panels to delete, extract, split, merge or rotate — the download saves your working copy.' }));
+      stageEl.append(bar);
+    }
+  } else if (S.stage === 'done') renderDone();
+}
+
+/* Stage: choose a file or link, or drop it anywhere */
+function renderSelect() {
+  const t = TOOLS[S.tool];
+  if (!t) return;
+  const card = el('div', { class: 'sel-card' });
+  const kicker = el('div', { class: 'kicker', text: t.kind === 'planned' ? 'Planned feature' : 'Free · no sign-in · files stay on your device' });
+  const h = el('h2', { text: t.kind === 'planned' ? t.name : t.kind === 'image' ? 'Add your images' : 'Start with a PDF' });
+  const p = el('p', { class: 'lead', text: t.kind === 'planned' ? `${t.blurb} This one is on the roadmap — the rest of the toolkit is ready to use right now.` : t.blurb });
+  card.append(kicker, h, p);
+  if (t.kind === 'planned') {
+    card.append(el('div', { class: 'planned-actions' },
+      el('a', { class: 'btn btn-primary', href: '/#tools', text: 'See available tools' }),
+      el('a', { class: 'btn btn-ghost', href: `/?tool=${S.tool}#workspace`, text: `Use ${TOOLS[S.tool].name}` })));
+    stageEl.append(card);
+    return;
+  }
+  if (t.kind === 'template') {
+    card.append(el('div', { class: 'planned-actions' },
+      el('button', { class: 'btn btn-primary', type: 'button', text: 'Open the invoice template', onclick: () => openTemplate() })));
+    stageEl.append(card);
+    return;
+  }
+
+  const acceptLabel = t.kind === 'image' ? 'JPG · PNG · WebP · AVIF · HEIC — choose up to 50 images' : 'Drop a PDF here, or click to choose one';
+  const dz = el('button', { type: 'button', class: 'dropzone sel-drop', id: 'sel-drop' },
+    el('span', { class: 'dz-ic', html: '⬆' }),
+    el('strong', { text: t.kind === 'image' ? 'Drop your images here' : 'Drop your PDF here' }),
+    el('span', { class: 'dz-sub', text: acceptLabel }),
+    el('span', { class: 'dz-sub', text: 'or paste a link below · up to 200 MB' }));
+  const inp = el('input', { type: 'file', accept: t.accept, hidden: true, multiple: t.kind === 'image' });
+  dz.addEventListener('click', () => inp.click());
+  inp.addEventListener('change', () => { if (inp.files.length) handleFiles([...inp.files]); inp.value = ''; });
+
+  const linkRow = el('form', { class: 'link-row', novalidate: true },
+    el('input', { type: 'url', name: 'url', placeholder: t.kind === 'image' ? 'Paste an image link (https://…/photo.png)' : 'Paste a PDF link (https://…/document.pdf)', 'aria-label': 'Link to a file', inputmode: 'url', autocomplete: 'off' }),
+    el('button', { class: 'btn btn-secondary', type: 'submit', text: 'Use link' }));
+  linkRow.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const url = linkRow.querySelector('input').value.trim();
+    if (!url) { toast('Paste a link first.', 'error'); return; }
+    handleLink(url);
+  });
+
+  const or = el('div', { class: 'or', text: 'or' });
+  const note = el('p', { class: 'fine', text: t.kind === 'image'
+    ? 'Images are decoded and converted right here in your browser. Nothing is uploaded, and no account is needed.'
+    : 'Your file is opened in this browser tab. Nothing is uploaded to a server, and no account is needed.' });
+  card.append(dz, inp, or, linkRow, note);
+  stageEl.append(card);
+}
+
+function renderDone() {
+  const d = S.lastDone;
+  if (!d) { setStage('select'); return; }
+  const card = el('div', { class: 'done-card' });
+  card.append(
+    el('div', { class: 'done-ic', html: '✓' }),
+    el('h2', { text: 'Your file is ready' }),
+    el('div', { class: 'done-name', text: d.name }),
+    el('div', { class: 'done-meta', text: d.meta || '' }),
+  );
+  const acts = el('div', { class: 'done-actions' });
+  const dl = el('button', { class: 'btn btn-primary btn-lg', type: 'button', text: d.downloadLabel || 'Download' });
+  dl.addEventListener('click', () => { download(d.blob, d.name); track('file_download', { tool: S.tool || 'unknown', file_type: (d.name.split('.').pop() || '').toLowerCase() }); dl.textContent = 'Downloaded ✓'; setTimeout(() => { dl.textContent = d.downloadLabel || 'Download'; }, 1800); });
+  acts.append(dl);
+  for (const a of d.actions || []) {
+    acts.append(el('button', { class: `btn ${a.ghost ? 'btn-ghost' : 'btn-secondary'}`, type: 'button', text: a.label, onclick: a.handler }));
+  }
+  acts.append(el('button', { class: 'btn btn-ghost', type: 'button', text: 'Convert another file', onclick: () => resetToSelect() }));
+  card.append(acts);
+  if (d.downloaded) card.append(el('p', { class: 'fine', text: `Saved to your downloads folder. Downloaded ${d.downloaded} time${d.downloaded > 1 ? 's' : ''} — check your Downloads (Ctrl+J).` }));
+  card.append(el('p', { class: 'fine', text: 'Files are processed on your device only. When you are done, close the tab — nothing is kept on our side because nothing ever arrived here.' }));
+  stageEl.append(card);
+}
+
+/* ------------------------------------------------------------ file / link intake */
+async function handleFiles(files) {
+  const t = TOOLS[S.tool];
+  if (!t) return;
+  if (t.kind === 'image') {
+    if (!S.mod) await openImageTool(S.tool);
+    S.mod?.addFiles?.(files);
+    track('files_added', { tool: S.tool, count: files.length, source: 'picker' });
+    return;
+  }
+  const f = files[0];
+  if (!f) return;
+  const ext = (f.name.split('.').pop() || '').toLowerCase();
+  if (ext !== 'pdf' && f.type !== 'application/pdf') {
+    toast('That does not look like a PDF. Drop a .pdf file here.', 'error');
+    return;
+  }
+  if (f.size > 200 * 1024 * 1024) { toast('That PDF is larger than the 200 MB limit.', 'error'); return; }
+  await loadFile({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()), source: 'drop' });
+}
+
+async function handleLink(url, toolId = null) {
+  const t = TOOLS[toolId || S.tool];
+  if (!t || t.kind === 'image') {
+    toast('Image links are not supported yet — drop the image files instead.', 'error');
+    return;
+  }
+  setBusy(true, 'Fetching the link…');
+  try {
+    const res = await fetchUrlBytes(url, (stage) => progress(stage));
+    const { sniffPdf } = await import('/assets/js/core.js');
+    if (!sniffPdf(res.bytes)) throw new Error('That link did not return a PDF file.');
+    setBusy(false);
+    if (toolId) {
+      if (location.hash !== '#workspace') history.replaceState(null, '', location.pathname + location.search + '#workspace');
+      await openTool(toolId);
+    }
+    await loadFile({ name: res.name && /\.pdf$/i.test(res.name) ? res.name : 'linked-document.pdf', bytes: res.bytes, source: 'link' });
+  } catch (e) {
+    setBusy(false);
+    toast(friendlyError(e), 'error');
+  }
+}
+
+/* Called from the landing page: switch to the Sign PDF workspace, then fetch the link into it. */
+async function openSignWithLink(url) {
+  if (location.hash !== '#workspace') history.replaceState(null, '', location.pathname + location.search + '#workspace');
+  ws.scrollIntoView({ behavior: 'auto' });
+  await openTool('sign');
+  await handleLink(url, 'sign');
+}
+
+export async function loadFile({ name, bytes, source }) {
+  disposeMod();
+  S.bytes = bytes; S.name = name; S.size = bytes.length; S.source = source; S.stage = 'loading';
+  renderStage();
+  setBusy(true, 'Opening your file…');
+  try {
+    const { openPdfJs, sniffPdf, loadPdfLib } = await import('/assets/js/core.js');
+    if (!sniffPdf(bytes)) throw new Error('Invalid PDF');
+    const modName = { sign: 'sign', compress: 'compress', pages: 'pages', pdf2img: 'pdf2img', pdf2txt: 'pdf2txt' }[S.tool] || 'sign';
+    const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('The PDF engine took too long to open this file. Try a smaller PDF or reload the page.')), 40000));
+    const doc = await Promise.race([openPdfJs(bytes), timeout]);
+    if (S.bytes !== bytes) return;   // a newer file took over while this one was loading
+    // the tool module and pdf-lib load in parallel with the PDF.js open above
+    const [modFile] = await Promise.all([import(`/assets/js/tools/${modName}.js`), loadPdfLib()]);
+    // check for password protection
+    try { await doc.getPage(1); } catch (e) { if (/password|encrypted/i.test(String(e?.message || e))) throw new Error('This PDF is encrypted. Use Unlock PDF (coming soon) first.'); }
+    S.pdfjsDoc = doc;
+    const factory = { sign: 'createSignTool', compress: 'createCompressTool', pages: 'createPagesTool', pdf2img: 'createPdf2ImgTool', pdf2txt: 'createPdf2TxtTool' }[modName];
+    S.mod = modFile[factory](ctx);
+    S.modName = modName;
+    S.stage = 'work';
+    track('tool_work_started', { tool: S.tool, pages: doc.numPages, source });
+    if (document.body.dataset.defaultTool) scrollWorkspaceIntoView('auto');
+    await S.mod.start();
+    if (S.stage === 'work') renderStage();
+  } catch (e) {
+    S.stage = 'select';
+    renderStage();
+    toast(friendlyError(e), 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function openTemplate() {
+  disposeMod();
+  S.fileObj = null; S.bytes = null;
+  S.modName = 'invoice';
+  const mod = await import('/assets/js/tools/invoice.js');
+  S.mod = mod.createInvoiceTool(ctx);
+  S.stage = 'work';
+  renderStage();
+  await S.mod.start();
+  renderStage();
+}
+
+function disposeMod() {
+  try { S.mod?.dispose?.(); } catch { /* ignore */ }
+  try { S.pdfjsDoc?.destroy?.(); } catch { /* ignore */ }
+  S.mod = null; S.pdfjsDoc = null; S.bytes = null; S.lastDone = null; S.fileObj = null;
+  stageEl?.classList.remove('is-invoice');
+}
+
+/* Open the Images to PDF tool: it needs no PDF file, the module is attached straight away. */
+async function openImageTool(toolId) {
+  const t = TOOLS[toolId];
+  disposeMod();
+  S.tool = toolId;
+  track('tool_open', { tool: toolId });
+  updateUrl(toolId);
+  S.stage = 'loading';
+  renderStage();
+  setBusy(true, 'Opening the converter…');
+  try {
+    const modFile = await import('/assets/js/tools/images.js');
+    await ctx.loadPdfLib();
+    S.mod = modFile.createImagesTool(ctx);
+    S.modName = 'img2pdf';
+    S.stage = 'work';
+    await S.mod.start();
+    renderStage();
+  } catch (e) {
+    S.stage = 'select';
+    renderStage();
+    toast(friendlyError(e), 'error');
+  } finally { setBusy(false); }
+}
+
+export async function openTool(toolId, { keepInput = false } = {}) {
+  const t = TOOLS[toolId];
+  if (!t) toolId = 'sign';
+  disposeMod();
+  S.tool = toolId;
+  track('tool_open', { tool: toolId });
+  updateUrl(toolId);
+  if (t.kind === 'template') { await openTemplate(); return; }
+  if (t.kind === 'image') { scrollWorkspaceIntoView('smooth'); S.tool = toolId; await openImageTool(toolId); return; }
+  S.stage = 'select';
+  renderStage();
+  scrollWorkspaceIntoView('smooth');
+}
+
+function resetToSelect() {
+  const tool = S.tool;
+  if (TOOLS[tool]?.kind === 'image') { openImageTool(tool); return; }
+  disposeMod();
+  S.tool = tool;
+  S.stage = 'select';
+  renderStage();
+}
+
+/* ------------------------------------------------------------ url sync */
+function updateUrl(toolId) {
+  const u = new URL(location.href);
+  if (toolId) u.searchParams.set('tool', toolId); else u.searchParams.delete('tool');
+  u.hash = 'workspace';
+  history.replaceState(null, '', u.pathname + u.search + u.hash);
+}
+function scrollWorkspaceIntoView(behavior = 'smooth') {
+  try { ws.scrollIntoView({ behavior, block: 'start' }); } catch { /* ignore */ }
+}
+
+/* ------------------------------------------------------------ cookie user + consent */
+const LS_CONSENT = 'pdfpilot_consent';
+function getConsent() { try { return localStorage.getItem(LS_CONSENT); } catch { return null; } }
+function setConsent(v) {
+  try { localStorage.setItem(LS_CONSENT, v); } catch { /* ignore */ }
+  const on = v === 'all';
+  if (on) { initGa(); globalThis.gtag?.('consent', 'update', { analytics_storage: 'granted' }); track('analytics_consent', { choice: 'granted' }); }
+  else { globalThis.gtag?.('consent', 'update', { analytics_storage: 'denied' }); }
+  document.querySelector('.cookie-bar')?.remove();
+}
+
+const GA_ID = 'G-VR0L9JQ6ZP'; // TODO: replace with the GA4 measurement ID for pdf.ionity.co.za
+let gaLoaded = false;
+function initGa() {
+  if (gaLoaded || !GA_ID || /X{6}/.test(GA_ID)) return;
+  gaLoaded = true;
+  const s = document.createElement('script');
+  s.async = true;
+  s.src = `https://www.googletagmanager.com/gtag/js?id=${GA_ID}`;
+  document.head.appendChild(s);
+  globalThis.dataLayer = globalThis.dataLayer || [];
+  globalThis.gtag = function gtag() { globalThis.dataLayer.push(arguments); };
+  globalThis.gtag('js', new Date());
+  globalThis.gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+  globalThis.gtag('config', GA_ID, {
+    anonymize_ip: true,
+    send_page_view: true,
+    user_id: S.userKey,
+    user_properties: { first_visit: S.userKey },
+  });
+}
+
+/* Count one visit per browser session: a page still holds the id it was loaded with, but the
+   visit number only advances once per session (sessionStorage), not on every page navigation. */
+function beginVisit() {
+  const KEY = 'pdfpilot_uid';
+  let id = '';
+  try {
+    const m = document.cookie.match(/(?:^|;\s*)pdfpilot_uid=([^;]+)/);
+    id = m ? decodeURIComponent(m[1]) : '';
+    if (!id) {
+      id = uid('pp');
+      const exp = new Date(Date.now() + 400 * 24 * 3600 * 1000).toUTCString();
+      document.cookie = `${KEY}=${encodeURIComponent(id)}; Expires=${exp}; Path=/; SameSite=Lax; Secure`;
+    }
+  } catch { id = uid('pp'); }
+  S.userKey = id;
+  const now = new Date().toISOString();
+  const fresh = { id, firstVisit: now, lastVisit: now, visits: 1 };
+  try {
+    const sameSession = sessionStorage.getItem('pdfpilot_sess');
+    const raw = localStorage.getItem('pdfpilot_user');
+    let u = raw ? JSON.parse(raw) : null;
+    if (!u || u.id !== id) { u = fresh; localStorage.setItem('pdfpilot_user', JSON.stringify(u)); }
+    if (sameSession !== id) {
+      if (raw && u.visits > 1) { u.visits = (u.visits || 1) + 1; u.lastVisit = now; localStorage.setItem('pdfpilot_user', JSON.stringify(u)); }
+      sessionStorage.setItem('pdfpilot_sess', id);
+    }
+    return u;
+  } catch { return fresh; }
+}
+
+function initUser() {
+  // Display the visit count this page started with (do not double count on re-render).
+  if (S.user) return S.user;
+  S.user = beginVisit();
+  return S.user;
+}
+
+function paintUserChip(u) {
+  const chip = $('#user-chip');
+  if (!chip) return;
+  const n = u.visits || 1;
+  const first = fmtDate(new Date(u.firstVisit), { day: 'numeric', month: 'short' });
+  chip.textContent = n > 1 ? `Welcome back · visit ${n} since ${first}` : `No sign-in needed · visit ${n} · today`;
+  chip.title = `Anonymous visitor ID: ${u.id}. Stored in this browser only.`;
+}
+
+/* ------------------------------------------------------------ workspace skeleton */
+function buildWorkspace() {
+  ws = $('#workspace');
+  headerDrop = $('#header-drop');
+  breadcrumb = el('nav', { class: 'ws-crumbs', 'aria-label': 'Tools' },
+    ...Object.entries(TOOLS).map(([id, t]) => {
+      const b = el('button', { type: 'button', class: 'crumb', dataset: { tool: id }, text: t.name });
+      b.addEventListener('click', () => openTool(id));
+      return b;
+    }));
+  ws.innerHTML = '';
+  const bar = el('div', { class: 'ws-bar' },
+    el('a', { class: 'ws-back', href: '#top', html: '← <span>Landing</span>', 'aria-label': 'Back to the landing page' }),
+    el('div', { class: 'ws-title' }, el('span', { class: 'ws-title-k', text: 'Workspace' }), el('span', { class: 'ws-title-sep', text: '·' }), el('strong', { id: 'ws-tool-name', text: 'Choose a tool' })),
+    el('div', { class: 'spacer' }),
+    el('span', { class: 'chip soft', id: 'user-chip', text: '' }),
+    el('span', { class: 'chip good', text: 'Private & on-device' }));
+  ws.append(bar, breadcrumb);
+  stageEl = el('div', { class: 'ws-stage' });
+  ws.append(stageEl);
+  headerTool = $('#ws-tool-name');
+  headerDrop = $('#header-drop');
+  ws.addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); ws.classList.add('is-dragover'); } });
+  ws.addEventListener('dragleave', (e) => { if (!ws.contains(e.relatedTarget)) ws.classList.remove('is-dragover'); });
+  ws.addEventListener('drop', (e) => {
+    if (!e.dataTransfer?.files?.length) return;
+    e.preventDefault(); ws.classList.remove('is-dragover');
+    const files = [...e.dataTransfer.files];
+    // dropping onto the landing (select stage) with a non-PDF on a pdf tool suggests the image tool
+    if (S.stage === 'select' && TOOLS[S.tool]?.kind === 'pdf' && files[0] && !/\.pdf$/i.test(files[0].name) && !((files[0].type || '') === 'application/pdf')) {
+      // (kept for PDF-first tools: dropping an image suggests the image tool instead)
+      const rec = recommendedTool(files[0].name, files[0].type || '');
+      if (rec === 'img2pdf') { toast('That looks like an image — switching to Images to PDF.'); openTool('img2pdf').then(() => S.mod?.addFiles?.(files)); return; }
+      toast('That file is not a PDF — this tool needs a .pdf file.', 'error');
+      return;
+    }
+    handleFiles(files);
+  });
+}
+
+/* quick drop on the hero + global dragover */
+function bindGlobalDrop() {
+  let hideTimer = null;
+  const overlay = el('div', { class: 'global-drop', hidden: true },
+    el('div', { class: 'global-drop-card' }, el('div', { class: 'gdz-ic', html: '⬆' }), el('strong', { text: 'Drop to open the right tool' }), el('span', { text: 'PDF → Sign & more · Images → Images to PDF · it stays on your device' })));
+  document.body.appendChild(overlay);
+  let depth = 0;
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  window.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; depth++; overlay.hidden = false; });
+  window.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) overlay.hidden = true; });
+  window.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener('drop', (e) => {
+    depth = 0; overlay.hidden = true;
+    const files = [...(e.dataTransfer?.files || [])];
+    if (!files.length || ws?.contains(e.target)) return;
+    e.preventDefault();
+    const f = files[0];
+    const rec = recommendedTool(f.name, f.type || '');
+    if (!rec) { toast('PDFPilot reads PDFs and images (JPG, PNG, WebP, AVIF, HEIC). That file type is not supported.', 'error'); return; }
+    openWorkspaceThen(rec, files);
+  });
+}
+async function openWorkspaceThen(tool, files) {
+  if (location.hash !== '#workspace') {
+    history.replaceState(null, '', location.pathname + location.search + '#workspace');
+    ws.scrollIntoView({ behavior: 'auto' });
+  }
+  await openTool(tool);
+  if (TOOLS[tool].kind === 'image') { S.mod?.addFiles?.(files); }
+  else await handleFiles(files);
+}
+
+/* ------------------------------------------------------------ hero quick picker + landing wiring */
+function bindLanding() {
+  const check = $('.hero-check');
+  const heroLinkInp = $('#hero-link input');
+  if (check && heroLinkInp) {
+    const show = () => check.classList.toggle('ok', heroLinkInp.value.trim().length > 6);
+    heroLinkInp.addEventListener('input', show);
+    show();
+  }
+  // tool cards
+  $$('[data-open-tool]').forEach((c) => {
+    const go = (e) => { if (e.target.closest('a')) return; openTool(c.dataset.openTool); };
+    c.addEventListener('click', go);
+    c.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(e); } });
+  });
+  // hero dropzone
+  const dz = $('#hero-drop');
+  if (dz) {
+    const inp = $('#hero-file');
+    dz.addEventListener('click', () => inp.click());
+    dz.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } });
+    inp.addEventListener('change', () => { if (inp.files.length) openWorkspaceThen(recommendedTool(inp.files[0].name, inp.files[0].type || '') || 'sign', [...inp.files]); inp.value = ''; });
+    dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('over'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+    dz.addEventListener('drop', (e) => {
+      e.preventDefault(); e.stopPropagation(); dz.classList.remove('over');
+      const files = [...(e.dataTransfer?.files || [])];
+      if (!files.length) return;
+      const rec = recommendedTool(files[0].name, files[0].type || '');
+      if (!rec) { toast('Drop a PDF or an image (JPG, PNG, WebP, AVIF, HEIC) to get started.', 'error'); return; }
+      // the window-level drop handler also fires; stop propagation above prevents double handling
+      openWorkspaceThen(rec, files);
+    });
+  }
+  const linkForm = $('#hero-link');
+  if (linkForm) {
+    linkForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const url = linkForm.querySelector('input').value.trim();
+      if (!url) { toast('Paste a link to a PDF first.', 'error'); return; }
+      await openSignWithLink(url);
+    });
+  }
+  // footer year
+  $$('[data-year]').forEach((n) => { n.textContent = String(new Date().getFullYear()); });
+}
+
+/* ------------------------------------------------------------ boot */
+function boot() {
+  buildWorkspace();
+  bindLanding();
+  bindGlobalDrop();
+
+  const user = initUser();
+  paintUserChip(user);
+
+  const consent = getConsent();
+  if (consent === 'all') initGa();
+  else if (consent !== 'essential') showCookieBar();
+
+  // deep link: ?tool=pages#workspace, or the page's data-default-tool (e.g. /sign-pdf/)
+  const params = new URLSearchParams(location.search);
+  const tool = params.get('tool') || document.body.dataset.defaultTool || null;
+  if (tool && TOOLS[tool]) {
+    openTool(tool);
+  } else {
+    renderWorkspaceHeader(null);
+    S.stage = 'select';
+    ws.dataset.stage = 'home';
+  }
+}
+
+function showCookieBar() {
+  const bar = el('div', { class: 'cookie-bar', role: 'dialog', 'aria-label': 'Cookie notice' },
+    el('div', { class: 'cookie-text' },
+      el('strong', { text: 'Cookies, briefly.' }),
+      el('span', { html: 'We set one anonymous cookie so the tool remembers your visit, and — only if you allow it — Google Analytics to see which tools are useful. No sign-in, no advertising cookies, no file contents. <a href="/privacy/">Read the privacy note</a>.' })),
+    el('div', { class: 'cookie-actions' },
+      el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: 'Essential only', onclick: () => setConsent('essential') }),
+      el('button', { class: 'btn btn-primary btn-sm', type: 'button', text: 'Allow analytics', onclick: () => setConsent('all') })));
+  document.body.appendChild(bar);
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();

@@ -1,0 +1,11 @@
+rules_version = '2';
+
+// PDFPilot runs 100% in the browser: no file is ever uploaded to Firebase Storage.
+// Storage is simply locked down, so nothing can be written or read from this project's bucket via the web app.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

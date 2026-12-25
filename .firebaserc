@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "ionity-taxpilot"
+  },
+  "targets": {
+    "ionity-taxpilot": {
+      "hosting": {
+        "pdf.ionity.co.za": [
+          "pdf-ionity-co-za"
+        ]
+      }
+    }
+  }
+}
