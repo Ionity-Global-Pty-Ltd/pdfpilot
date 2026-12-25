@@ -182,7 +182,14 @@ body.is-busy { cursor: progress; }
 .faq details p { margin: 0 0 14px; color: var(--ionity-text-muted); font-size: 13.5px; line-height: 1.6; }
 
 /* ---------------------------------------------------------------- workspace */
-.workspace { border-top: 1px solid var(--ionity-border); background: var(--ionity-surface-3); min-height: 80vh; scroll-margin-top: 60px; }
+.workspace { border-top: 1px solid var(--ionity-border); background: var(--ionity-surface-3); min-height: 80vh; scroll-margin-top: 0; scroll-behavior: auto; }
+.ws-stage { scroll-behavior: auto; }
+/* when the workspace is on screen, the page's own scroll-behavior is auto too (the tabs jump instantly, no crawl) */
+html.ws-active { scroll-behavior: auto; }
+/* Room under the workspace so the browser can always scroll the workspace's top edge to the top of the screen
+   (the workspace is the last section; without this the page stops at max scroll with the workspace half off-screen).
+   Grows only as needed (tools.js sets the exact height) and also gives the sticky footer strip clearance. */
+#ws-spacer { height: 0; width: 100%; pointer-events: none; }
 .ws-bar { display: flex; align-items: center; gap: 12px; max-width: 1200px; margin: 0 auto; padding: 16px 20px 6px; flex-wrap: wrap; }
 .ws-back { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ionity-text-muted); text-decoration: none; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--hair); background: var(--ionity-surface-1); }
 .ws-back:hover { color: var(--ionity-text); border-color: var(--ionity-border-light); }

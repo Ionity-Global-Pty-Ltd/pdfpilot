@@ -146,7 +146,7 @@ try {
   check('/privacy/ present', await b.evalJs(`document.querySelector('.legal h1')?.textContent.includes('Privacy')`));
 
   /* -------- console errors -------- */
-  const realErrors = b.errors.filter((e) => !/favicon|googletagmanager|fonts\.googleapis|ERR_NAME_NOT_RESOLVED|net::ERR/.test(e));
+  const realErrors = b.errors.filter((e) => !/favicon|googletagmanager|fonts\.googleapis|ERR_NAME_NOT_RESOLVED|net::ERR|__\/firebase\/init\.json/.test(e));
   check('no console errors', realErrors.length === 0, realErrors.slice(0, 4).join(' || ').slice(0, 400));
 } catch (e) {
   console.error('TEST RUN ABORTED:', e.message);

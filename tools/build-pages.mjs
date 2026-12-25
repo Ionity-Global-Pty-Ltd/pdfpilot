@@ -122,8 +122,8 @@ const legalShell = (title, desc, slug, body, breadcrumbName) => `<!doctype html>
   <meta property="og:image" content="${SITE}/assets/og.png">
   <meta property="og:url" content="${SITE}/${slug}/">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="/styles.css?v=1.2.0">
-  <script src="/theme.js?v=1.2.0"></script>
+  <link rel="stylesheet" href="/styles.css?v=1.2.1">
+  <script src="/theme.js?v=1.2.1"></script>
   <script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': [
     { '@type': 'WebPage', '@id': `${SITE}/${slug}/#webpage`, url: `${SITE}/${slug}/`, name: title, description: desc, inLanguage: 'en-ZA', isPartOf: { '@id': `${SITE}/#website` }, dateModified: TODAY, breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [ { '@type': 'ListItem', position: 1, name: 'PDFPilot', item: `${SITE}/` }, { '@type': 'ListItem', position: 2, name: breadcrumbName, item: `${SITE}/${slug}/` } ] } },
     { '@type': 'WebSite', '@id': `${SITE}/#website`, url: `${SITE}/`, name: 'PDFPilot with AEDi', publisher: { '@id': 'https://ionity.co.za/#organization' } },

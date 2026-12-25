@@ -172,7 +172,6 @@ function renderWorkspaceHeader(toolId) {
     const on = b.dataset.tool === toolId;
     b.classList.toggle('active', on);
     b.setAttribute('aria-selected', on ? 'true' : 'false');
-    if (on) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
   });
 }
 
@@ -190,8 +189,13 @@ function orientTabs() {
   breadcrumb.dataset.mode = rail ? 'rail' : 'row';
   ws.dataset.orient = orient;
   // after a rotation the strip geometry changes; put the active tab back in the middle
+  // Only scroll the tab strip when it really overflows (the portrait rail); on a wide screen the strip wraps in place
+  // and scrollIntoView would scroll the whole page instead (vertical 'nearest' does nothing, but be explicit).
   const act = breadcrumb.querySelector('.crumb.active');
-  if (act) setTimeout(() => act.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }), changed ? 120 : 60);
+  if (act && breadcrumb.scrollWidth > breadcrumb.clientWidth + 1) {
+    const left = act.offsetLeft - (breadcrumb.clientWidth - act.offsetWidth) / 2;
+    breadcrumb.scrollTo({ left: Math.max(0, left), behavior: changed ? 'smooth' : 'auto' });
+  }
 }
 
 function setStage(stage) {
@@ -403,9 +407,13 @@ async function handleLink(url, toolId = null) {
 /* Called from the landing page: switch to the Sign PDF workspace, then fetch the link into it. */
 async function openSignWithLink(url) {
   if (location.hash !== '#workspace') history.replaceState(null, '', location.pathname + location.search + '#workspace');
-  ws.scrollIntoView({ behavior: 'auto' });
+  scrollWorkspaceIntoView('auto');
   await openTool('sign');
   await handleLink(url, 'sign');
+}
+/* Small confirmation toast after a file opens from the hero/home pickers, so the jump to the workspace is obvious. */
+function welcomeFile(name) {
+  try { toast(`Opened ${name || 'your PDF'} in ${TOOLS[S.tool]?.name || 'the workspace'}`); } catch { /* ignore */ }
 }
 
 export async function loadFile({ name, bytes, source }) {
@@ -430,9 +438,10 @@ export async function loadFile({ name, bytes, source }) {
     S.modName = modName;
     S.stage = 'work';
     track('tool_work_started', { tool: S.tool, pages: doc.numPages, source });
-    if (document.body.dataset.defaultTool) scrollWorkspaceIntoView('auto');
     await S.mod.start();
     if (S.stage === 'work') renderStage();
+    // the workspace is a different height now than when the file started loading — put it back at the top of the screen
+    scrollWorkspaceIntoView('auto');
   } catch (e) {
     S.stage = 'select';
     renderStage();
@@ -440,6 +449,26 @@ export async function loadFile({ name, bytes, source }) {
   } finally {
     setBusy(false);
   }
+  // ResizeObserver callbacks fire before paint, so this is after the browser has laid the new content out:
+  // measure again and make sure the workspace is still at the top (covers the case where the first scroll was clamped).
+  requestAnimationFrame(() => { if (S.stage === 'work') scrollWorkspaceIntoView('auto'); });
+  // one more real animation frame: layout is settled now, so any clamped/anchored scroll from earlier is corrected
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (S.stage === 'work') scrollWorkspaceIntoView('auto'); }));
+}
+
+/* The URL hash (#workspace, set by updateUrl) makes the browser re-scroll to that anchor when the page finishes
+   loading — after tools.js has already put the workspace at the top of the screen. That late anchor scroll lands the
+   workspace 60-130px down (scroll-margin-top) or leaves it short. For the workspace hash only, scroll ourselves. */
+function disableHashScrollForWorkspace() {
+  try {
+    if (location.hash !== '#workspace') return;
+    // scrollRestoration is not enough: Chrome still does the "scroll to fragment" for the hash on load. Re-assert at
+    // load and once more on the first animation frame; also block the workspace's scroll-margin from pushing the top
+    // down (scrollTo with an explicit top, not scrollIntoView, is used for that).
+    const fix = () => { if ((document.querySelector('#workspace')?.dataset.stage || 'home') !== 'home') scrollWorkspaceIntoView('auto'); };
+    window.addEventListener('load', fix, { once: true });
+    setTimeout(fix, 0); setTimeout(fix, 60); setTimeout(fix, 180);
+  } catch { /* ignore */ }
 }
 
 async function openTemplate() {
@@ -493,11 +522,16 @@ export async function openTool(toolId, { keepInput = false } = {}) {
   S.tool = toolId;
   track('tool_open', { tool: toolId });
   updateUrl(toolId);
-  if (t.kind === 'template') { await openTemplate(); return; }
-  if (t.kind === 'image') { scrollWorkspaceIntoView('smooth'); S.tool = toolId; await openImageTool(toolId); return; }
+  if (t.kind === 'template') { await openTemplate(); scrollWorkspaceIntoView('auto'); return; }
+  if (t.kind === 'image') { S.tool = toolId; await openImageTool(toolId); scrollWorkspaceIntoView('auto'); return; }
   S.stage = 'select';
   renderStage();
-  scrollWorkspaceIntoView('smooth');
+  scrollWorkspaceIntoView('auto');
+  afterPaint(() => scrollWorkspaceIntoView('auto'));
+}
+/* run after the browser has actually painted the new layout (two animation frames: the first runs before paint) */
+function afterPaint(fn) {
+  requestAnimationFrame(() => requestAnimationFrame(fn));
 }
 
 function resetToSelect() {
@@ -516,8 +550,37 @@ function updateUrl(toolId) {
   u.hash = 'workspace';
   history.replaceState(null, '', u.pathname + u.search + u.hash);
 }
-function scrollWorkspaceIntoView(behavior = 'smooth') {
-  try { ws.scrollIntoView({ behavior, block: 'start' }); } catch { /* ignore */ }
+function scrollWorkspaceIntoView(behavior = 'auto') {
+  // Scroll the workspace to the top of the screen. Instant everywhere (not smooth): the workspace is the last section,
+  // and a smooth scroll used to crawl down the page and stop short at max scroll (the next section didn't exist
+  // yet) — leaving the workspace header at the bottom edge and the PDF canvas out of view above. If the document is
+  // too short to put the workspace at the top, a spacer below it is grown so the browser can scroll further.
+  try {
+    document.documentElement.classList.add('ws-active');
+    const y = Math.max(0, ws.getBoundingClientRect().top + scrollY);   // natural offset, ignoring scroll-margin
+    const maxY = document.documentElement.scrollHeight - innerHeight;
+    if (y > maxY + 2) {
+      let spacer = document.getElementById('ws-spacer');
+      if (!spacer) { spacer = el('div', { id: 'ws-spacer', 'aria-hidden': 'true' }); document.body.appendChild(spacer); }
+      spacer.style.height = Math.ceil(y - maxY + 4) + 'px';
+    }
+    window.scrollTo({ top: y, behavior: 'auto' });
+    // belt and braces: if the scroll was clamped for any reason (layout timing), nudge the spacer and retry once
+    if (Math.abs(window.scrollY - y) > 2) {
+      const short = y - window.scrollY;
+      let spacer = document.getElementById('ws-spacer');
+      if (!spacer) { spacer = el('div', { id: 'ws-spacer', 'aria-hidden': 'true' }); document.body.appendChild(spacer); }
+      spacer.style.height = (parseFloat(spacer.style.height || '0') + short + 8) + 'px';
+      window.scrollTo({ top: y, behavior: 'auto' });
+    }
+    // Cancel whatever scroll animation the browser set in motion (the #workspace hash target on load, a smooth
+    // anchor) — otherwise it can arrive after this jump and move the page away again.
+    try { window.scrollTo({ left: window.scrollX, top: window.scrollY, behavior: 'instant' }); } catch { /* ignore */ }
+  } catch { /* ignore */ }
+}
+/* Leaving the workspace (back to the landing) restores smooth scrolling for the landing's own anchors. */
+function leaveWorkspaceScroll() {
+  try { document.documentElement.classList.remove('ws-active'); document.getElementById('ws-spacer')?.remove(); } catch { /* ignore */ }
 }
 
 /* ------------------------------------------------------------ cookie user + consent */
@@ -637,6 +700,8 @@ function buildWorkspace() {
   ws.append(bar, breadcrumb);
   stageEl = el('div', { class: 'ws-stage' });
   ws.append(stageEl);
+  // the "← Landing" link returns to the top and restores the landing's smooth anchor scrolling
+  bar.querySelector('.ws-back')?.addEventListener('click', () => { leaveWorkspaceScroll(); });
   // tabs turn with the screen: re-orient on rotation or resize (debounced)
   orientTabs();
   let orientT = null;
@@ -703,13 +768,11 @@ function routeDroppedFiles(files) {
   openWorkspaceThen(rec, files);
 }
 async function openWorkspaceThen(tool, files) {
-  if (location.hash !== '#workspace') {
-    history.replaceState(null, '', location.pathname + location.search + '#workspace');
-    ws.scrollIntoView({ behavior: 'auto' });
-  }
+  if (location.hash !== '#workspace') history.replaceState(null, '', location.pathname + location.search + '#workspace');
   await openTool(tool);
   if (TOOLS[tool].kind === 'image') { S.mod?.addFiles?.(files); }
   else await handleFiles(files);
+  if (S.stage === 'work' && files[0]) welcomeFile(files[0].name);
 }
 
 /* ------------------------------------------------------------ hero quick picker + landing wiring */
@@ -765,6 +828,18 @@ function boot() {
   bindLanding();
   bindGlobalDrop();
 
+  // a landing anchor click (e.g. #tools) after returning from the workspace should smooth-scroll again. Chromium
+  // sometimes drops the first fragment scroll after a smooth scroll to #top was interrupted (same-tab anchor reuse),
+  // so doing it here as well makes sure the section still comes into view.
+  window.addEventListener('hashchange', () => {
+    if (location.hash === '#workspace') return;
+    leaveWorkspaceScroll();
+    const id = location.hash.slice(1);
+    if (!id || id === 'top') return;
+    const target = document.getElementById(id);
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
   const user = initUser();
   paintUserChip(user);
 
@@ -790,8 +865,17 @@ function boot() {
   // deep link: ?tool=pages#workspace, or the page's data-default-tool (e.g. /sign-pdf/)
   const params = new URLSearchParams(location.search);
   const tool = params.get('tool') || document.body.dataset.defaultTool || null;
+  disableHashScrollForWorkspace();
   if (tool && TOOLS[tool]) {
     openTool(tool);
+  } else if (location.hash === '#workspace' || location.hash === '#home-drop') {
+    // deep link to the workspace: show the home card and put it at the top of the screen (twice: once after paint,
+    // because the hash's own anchor scroll can land a moment later)
+    renderWorkspaceHeader(null);
+    S.stage = 'home';
+    renderStage();
+    scrollWorkspaceIntoView('auto');
+    afterPaint(() => scrollWorkspaceIntoView('auto'));
   } else {
     renderWorkspaceHeader(null);
     S.stage = 'home';
